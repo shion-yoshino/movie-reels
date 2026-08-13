@@ -4,7 +4,8 @@
     "height": 1920,
     "fps": 30,
     "crossfade": 0.35,
-    "bitrate": "8M"
+    "bitrate": "8M",
+    "bgm_volume": 0.55
   },
   "brand": {
     "accent": "#FFC94A",

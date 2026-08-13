@@ -195,6 +195,7 @@ python -m src.main preview --title "ブレードランナー2049" --comment "と
 | `weekday.*_sec` / `saturday.*_sec` | 各シーンの秒数 |
 | `caption.hashtags` / `hashtags_saturday` | ハッシュタグ |
 | `video.fps` / `bitrate` / `crossfade` | 画質・カット間のクロスフェード |
+| `video.bgm_volume` | BGMの音量（0.0〜1.0。既定 0.55） |
 | `font.bold_path` | フォント指定（`assets/fonts/` に置けば自動検出） |
 
 レイアウトそのものは [`src/reels.py`](src/reels.py) にまとまっています

@@ -252,10 +252,11 @@ def encode(scenes: Sequence[Scene], out_path: Path, cfg: dict, bgm: Path | None 
     ]
     if bgm and Path(bgm).exists():
         fade_start = max(0.0, duration - 1.6)
+        gain = float(v.get("bgm_volume", 0.55))
         cmd += [
             "-stream_loop", "-1", "-i", str(bgm),
             "-filter_complex",
-            f"[1:a]volume=0.30,afade=t=in:st=0:d=1.2,afade=t=out:st={fade_start:.2f}:d=1.6[a]",
+            f"[1:a]volume={gain},afade=t=in:st=0:d=1.2,afade=t=out:st={fade_start:.2f}:d=1.6[a]",
             "-map", "0:v", "-map", "[a]",
         ]
     else:
