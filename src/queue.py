@@ -10,8 +10,9 @@ from .config import ROOT
 WEEKDAY_CSV = ROOT / "data" / "queue.csv"
 SATURDAY_CSV = ROOT / "data" / "saturday.csv"
 
-WEEKDAY_FIELDS = ["title", "tmdb_id", "comment", "posted_at", "post_id"]
-SATURDAY_FIELDS = ["batch", "theme", "rank", "title", "tmdb_id", "comment", "posted_at", "post_id"]
+WEEKDAY_FIELDS = ["title", "year", "director", "hook", "comment", "extra", "posted_at", "post_id"]
+SATURDAY_FIELDS = ["batch", "theme", "rank", "title", "year", "director", "comment",
+                   "posted_at", "post_id"]
 
 
 def _read(path: Path, fields: list[str]) -> list[dict]:
@@ -43,7 +44,7 @@ def _unposted(row: dict) -> bool:
 def next_weekday() -> tuple[int, dict]:
     rows = _read(WEEKDAY_CSV, WEEKDAY_FIELDS)
     for i, row in enumerate(rows):
-        if _unposted(row) and (row.get("title") or row.get("tmdb_id")):
+        if _unposted(row) and (row.get("title") or "").strip():
             return i, row
     raise SystemExit(
         "平日キュー（data/queue.csv）に未投稿の行がありません。作品を追加してください。"

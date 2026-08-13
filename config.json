@@ -8,13 +8,11 @@
     "bgm_volume": 0.55
   },
   "brand": {
-    "accent": "#FFC94A",
-    "sub_accent": "#FF6B6B",
     "handle": "@shionmovie",
     "series_label": "今日の1本",
     "series_label_sat": "今週の5選",
     "outro_title": "保存して\nあとで観る",
-    "outro_sub": "毎週 月・水・金 は1本紹介\n土曜は5選まとめ"
+    "outro_sub": "月・水・金 は1本紹介\n土曜は5選まとめ"
   },
   "font": {
     "bold_path": null,
@@ -23,15 +21,15 @@
     "regular_index": 0
   },
   "weekday": {
-    "hook_sec": 2.6,
-    "poster_sec": 5.2,
-    "synopsis_sec": 6.4,
-    "comment_sec": 4.4,
-    "outro_sec": 2.6
+    "hook_sec": 3.0,
+    "title_sec": 5.5,
+    "comment_sec": 6.0,
+    "extra_sec": 4.2,
+    "outro_sec": 3.0
   },
   "saturday": {
-    "intro_sec": 3.0,
-    "item_sec": 6.2,
+    "intro_sec": 3.5,
+    "item_sec": 5.6,
     "outro_sec": 3.0
   },
   "caption": {
@@ -55,12 +53,7 @@
       "#映画",
       "#週末は映画",
       "#映画部"
-    ],
-    "footer": "※データ提供: TMDB（このアカウントはTMDBの承認・認定を受けたものではありません）"
-  },
-  "tmdb": {
-    "language": "ja-JP",
-    "image_base": "https://image.tmdb.org/t/p/original"
+    ]
   },
   "publish": {
     "graph_version": "v21.0",

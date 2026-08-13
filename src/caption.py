@@ -1,7 +1,7 @@
-"""投稿キャプションの組み立て。"""
+"""投稿キャプションの組み立て。本文はすべて CSV に書いたあなた自身の文章。"""
 from __future__ import annotations
 
-from .tmdb import Movie
+from .movies import Movie
 
 LIMIT = 2200  # Instagram のキャプション上限
 
@@ -10,48 +10,35 @@ def _clip(text: str, limit: int = LIMIT) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
-def _tags(cfg: dict, key: str, extra: list[str] | None = None) -> str:
-    tags = list(cfg["caption"][key])
-    for tag in extra or []:
-        tag = tag.strip()
-        if not tag:
-            continue
-        tag = tag if tag.startswith("#") else "#" + tag
-        if tag not in tags:
-            tags.append(tag)
-    return " ".join(tags)
+def _tags(cfg: dict, key: str) -> str:
+    return " ".join(cfg["caption"][key])
 
 
-def single(movie: Movie, comment: str, cfg: dict) -> str:
+def single(movie: Movie, cfg: dict) -> str:
     lines = [f"🎬『{movie.title}』"]
-    meta = "　".join(p for p in [movie.year, movie.runtime_text, " / ".join(movie.genres)] if p)
-    if meta:
-        lines.append(meta)
-    if movie.rating:
-        lines.append(f"TMDB評価 ★{movie.rating_text}")
+    if movie.meta_line:
+        lines.append(movie.meta_line.replace("　/　", "　"))
     lines.append("")
-    if comment.strip():
-        lines += [comment.strip(), ""]
-    if movie.overview:
-        lines += [_clip(movie.overview, 400), ""]
-    credits = []
-    if movie.director:
-        credits.append(f"監督: {movie.director}")
-    if movie.cast:
-        credits.append("出演: " + "、".join(movie.cast))
-    if credits:
-        lines += credits + [""]
-    lines += ["保存して観たいリストに📌", "", _tags(cfg, "hashtags", movie.genres),
-              "", cfg["caption"]["footer"]]
+    if movie.hook:
+        lines += [movie.hook, ""]
+    if movie.comment:
+        lines += [movie.comment, ""]
+    if movie.extra:
+        lines += [movie.extra, ""]
+    lines += ["観た人は感想をコメントで教えて！", "保存して観たいリストに📌", "",
+              _tags(cfg, "hashtags")]
     return _clip("\n".join(lines))
 
 
-def top5(theme: str, items: list[tuple[Movie, str]], cfg: dict) -> str:
+def top5(theme: str, items: list[Movie], cfg: dict) -> str:
     lines = [f"🎬 {theme}", ""]
-    for i, (movie, note) in enumerate(items, start=1):
-        lines.append(f"{i}. 『{movie.title}』({movie.year}) ★{movie.rating_text}")
-        if note.strip():
-            lines.append(f"　 {note.strip()}")
-    lines += ["", "気になった作品はコメントで教えて！", "保存して週末のお供に📌", ""]
-    lines += [_tags(cfg, "hashtags_saturday"), "", cfg["caption"]["footer"]]
+    for i, movie in enumerate(items, start=1):
+        head = f"{i}. 『{movie.title}』"
+        if movie.year:
+            head += f"({movie.year})"
+        lines.append(head)
+        if movie.comment:
+            lines.append(f"　 {movie.comment}")
+    lines += ["", "気になった作品はコメントで教えて！", "保存して週末のお供に📌", "",
+              _tags(cfg, "hashtags_saturday")]
     return _clip("\n".join(lines))

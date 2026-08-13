@@ -1,16 +1,23 @@
-"""リール本体の構成（平日の1本紹介 / 土曜の5選）。"""
+"""リール本体の構成。タイポグラフィと手続き生成の背景だけで作る。
+
+外部の画像素材（ポスター・スチル・予告編）は一切使わない。
+"""
 from __future__ import annotations
 
 from PIL import Image, ImageDraw
 
+from . import backdrop
 from . import render as R
+from .backdrop import Palette
 from .config import resolve_fonts
+from .movies import Movie
 from .textutil import fit_font, load_font
-from .tmdb import Movie, download
 
-MARGIN = 92          # 左右の余白
-TOP_SAFE = 210       # Instagram の上部UIを避ける
-BOTTOM_SAFE = 1590   # 下部UI（キャプション/ボタン）を避ける
+MARGIN = 96          # 左右の余白
+TOP_SAFE = 230       # Instagram の上部UIを避ける
+BOTTOM_SAFE = 1560   # 下部UI（キャプション/ボタン）を避ける
+
+WHITE = (255, 255, 255, 255)
 
 
 class Design:
@@ -20,10 +27,7 @@ class Design:
         fonts = resolve_fonts(cfg)
         self.bold = fonts["bold"]
         self.regular = fonts["regular"]
-        brand = cfg["brand"]
-        self.accent = R.hex_rgb(brand["accent"])
-        self.sub_accent = R.hex_rgb(brand["sub_accent"])
-        self.brand = brand
+        self.brand = cfg["brand"]
         self._cache: dict[tuple[str, int], object] = {}
 
     def font(self, weight: str, size: int):
@@ -41,230 +45,188 @@ class Design:
         return img, ImageDraw.Draw(img)
 
 
-def _image_for(movie: Movie, prefer: str) -> Image.Image:
-    """backdrop / poster を取得。無い方は代替で埋める。"""
-    url = movie.backdrop_url if prefer == "backdrop" else movie.poster_url
-    url = url or movie.poster_url or movie.backdrop_url
-    if not url:
-        raise SystemExit(f"「{movie.title}」の画像が TMDB に見つかりません。")
-    return R.load_rgb(download(url))
-
-
-def _meta_line(movie: Movie) -> str:
-    parts = [movie.year, movie.runtime_text, " / ".join(movie.genres)]
-    return "　".join(p for p in parts if p)
-
-
 # --- 平日：1本紹介 --------------------------------------------------------
 
-def build_single(movie: Movie, comment: str, d: Design) -> list[R.Scene]:
-    cfg = d.cfg
-    W, H = d.size
-    sec = cfg["weekday"]
+def build_single(movie: Movie, d: Design) -> list[R.Scene]:
+    sec = d.cfg["weekday"]
+    pal = backdrop.palette_for(movie.key)
     scenes: list[R.Scene] = []
 
-    # 1) フック（キャッチコピーがあればそれ、無ければ ひとこと を流用）
-    comment = comment.strip()
-    if movie.tagline:
-        hook_text, comment_used = movie.tagline, False
-    elif comment:
-        hook_text, comment_used = comment, True
-    else:
-        hook_text, comment_used = f"{movie.year}年、これは観ておきたい。", False
-
+    # 1) フック
+    hook = movie.hook or movie.comment or "この1本、観たことある？"
     overlay, draw = d.layer()
-    y = TOP_SAFE + 120
-    pill_font = d.font("bold", 38)
-    R.draw_pill(draw, cfg["brand"]["series_label"], pill_font, (MARGIN, y),
-                bg=(*d.accent, 255))
-    y += 130
-    font, lines = fit_font(hook_text, d.bold, d.content_width, 720, start_size=96,
-                           min_size=52, max_lines=5)
+    y = TOP_SAFE + 90
+    R.draw_pill(draw, d.brand["series_label"], d.font("bold", 40), (MARGIN, y),
+                bg=(*pal.accent, 255), fg=(14, 14, 18, 255))
+    y += 150
+    font, lines = fit_font(hook, d.bold, d.content_width, 700, start_size=104,
+                           min_size=56, max_lines=5)
     y = R.draw_lines(draw, lines, font, (MARGIN, y), line_gap=1.30)
-    y += 34
-    sub = d.font("regular", 40)
-    R.draw_lines(draw, [f"『{movie.title}』"], sub, (MARGIN, y), fill=(*d.accent, 255))
-    scenes.append(_photo_scene(_image_for(movie, "backdrop"), sec["hook_sec"], overlay, d,
-                               zoom=(1.10, 1.0), darken=0.62, in_dur=0.5))
+    scenes.append(_scene(movie.key + "#hook", sec["hook_sec"], overlay, d, pal,
+                         zoom=(1.12, 1.0)))
 
-    # 2) ポスター＋基本情報
-    poster = _image_for(movie, "poster")
-    card_w = 620
-    card_h = round(card_w * poster.height / poster.width)
-    card = poster.resize((card_w, card_h), Image.LANCZOS)
-    card_xy = ((W - card_w) // 2, TOP_SAFE + 40)
-
-    card_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    R.paste_card(card_layer, card, card_xy, radius=26, shadow=54)
+    # 2) タイトルカード（この作品の「顔」。文字そのものを主役にする）
+    deco, dd = d.layer()
+    if movie.year:
+        yf = d.font("bold", 460)
+        yw = yf.getlength(movie.year)
+        dd.text(((d.size[0] - yw) / 2, 560), movie.year, font=yf, fill=(*pal.accent, 34))
 
     overlay, draw = d.layer()
-    y = card_xy[1] + card_h + 56
-    tfont, tlines = fit_font(movie.title, d.bold, d.content_width, 230, start_size=76,
-                             min_size=42, max_lines=2)
+    tfont, tlines = fit_font(movie.title, d.bold, d.content_width, 620, start_size=132,
+                             min_size=56, max_lines=4)
+    block_h = len(tlines) * int(tfont.size * 1.22)
+    y = 760 - block_h // 2
+    _rule(draw, y - 56, d, pal, width=140)
     y = R.draw_lines(draw, tlines, tfont, (MARGIN, y), align="center",
-                     box_width=d.content_width, line_gap=1.24)
-    y += 18
-    mfont = d.font("regular", 36)
-    meta = _meta_line(movie)
-    if meta:
-        y = R.draw_lines(draw, [meta], mfont, (MARGIN, y), align="center",
-                         box_width=d.content_width, fill=(225, 225, 230, 255))
-    y += 30
-    star = d.font("bold", 44)
-    rating = f"★ {movie.rating_text}"
-    rw = star.getlength(rating) + 52
-    R.draw_pill(draw, rating, star, ((W - rw) / 2, y), bg=(*d.accent, 255))
+                     box_width=d.content_width, line_gap=1.22)
+    y += 34
+    if movie.meta_line:
+        y = R.draw_lines(draw, [movie.meta_line], d.font("regular", 40), (MARGIN, y),
+                         align="center", box_width=d.content_width, fill=(*pal.sub, 235))
+    _rule(draw, y + 46, d, pal, width=140)
+    scenes.append(_scene(movie.key + "#title", sec["title_sec"], overlay, d, pal,
+                         zoom=(1.0, 1.09), deco=deco))
 
-    bg = R.blurred_backdrop(poster, W, H, blur=54, darken=0.58)
-    scenes.append(_composited_scene(bg, card_layer, overlay, sec["poster_sec"], d,
-                                    zoom=(1.0, 1.08)))
-
-    # 3) あらすじ
-    overlay, draw = d.layer()
-    y = 700
-    head = d.font("bold", 46)
-    R.draw_pill(draw, "あらすじ", head, (MARGIN, y), bg=(*d.sub_accent, 255),
-                fg=(255, 255, 255, 255))
-    y += 132
-    body_font, body_lines = fit_font(movie.overview or "（あらすじ情報なし）", d.regular,
-                                     d.content_width, BOTTOM_SAFE - y, start_size=46,
-                                     min_size=32, max_lines=8)
-    R.draw_lines(draw, body_lines, body_font, (MARGIN, y), line_gap=1.44)
-    scenes.append(_photo_scene(_image_for(movie, "backdrop"), sec["synopsis_sec"], overlay, d,
-                               zoom=(1.0, 1.12), focus_to=(0.5, 0.42), darken=0.70))
-
-    # 4) ひとこと（フックで使い切っていない場合のみ）
-    if comment and not comment_used:
+    # 3) ひとこと
+    if movie.comment:
         overlay, draw = d.layer()
-        y = 700
-        R.draw_pill(draw, "ここが好き", d.font("bold", 46), (MARGIN, y), bg=(*d.accent, 255))
-        y += 140
-        cfont, clines = fit_font(comment, d.bold, d.content_width, BOTTOM_SAFE - y,
-                                 start_size=68, min_size=40, max_lines=6)
-        R.draw_lines(draw, clines, cfont, (MARGIN, y), line_gap=1.38)
-        scenes.append(_photo_scene(poster, sec["comment_sec"], overlay, d,
-                                   zoom=(1.12, 1.02), darken=0.72))
+        y = 640
+        R.draw_pill(draw, "ここが好き", d.font("bold", 44), (MARGIN, y),
+                    bg=(*pal.accent, 255), fg=(14, 14, 18, 255))
+        y += 148
+        cfont, clines = fit_font(movie.comment, d.bold, d.content_width, BOTTOM_SAFE - y,
+                                 start_size=76, min_size=42, max_lines=6)
+        R.draw_lines(draw, clines, cfont, (MARGIN, y), line_gap=1.36)
+        scenes.append(_scene(movie.key + "#comment", sec["comment_sec"], overlay, d, pal,
+                             zoom=(1.10, 1.0)))
 
-    scenes.append(_outro(d, sec["outro_sec"], poster))
+    # 4) もう一言（任意）
+    if movie.extra:
+        overlay, draw = d.layer()
+        y = 660
+        R.draw_pill(draw, "こんな人に", d.font("bold", 44), (MARGIN, y),
+                    bg=(255, 255, 255, 235), fg=(16, 16, 20, 255))
+        y += 148
+        efont, elines = fit_font(movie.extra, d.regular, d.content_width, BOTTOM_SAFE - y,
+                                 start_size=58, min_size=36, max_lines=6)
+        R.draw_lines(draw, elines, efont, (MARGIN, y), line_gap=1.44)
+        scenes.append(_scene(movie.key + "#extra", sec["extra_sec"], overlay, d, pal,
+                             zoom=(1.0, 1.10)))
+
+    scenes.append(_outro(d, sec["outro_sec"], pal, movie.key + "#outro"))
     return scenes
 
 
 # --- 土曜：5選 ------------------------------------------------------------
 
-def build_top5(theme: str, items: list[tuple[Movie, str]], d: Design) -> list[R.Scene]:
-    cfg = d.cfg
-    W, H = d.size
-    sec = cfg["saturday"]
+def build_top5(theme: str, items: list[Movie], d: Design) -> list[R.Scene]:
+    sec = d.cfg["saturday"]
+    pal = backdrop.palette_for(theme)
     scenes: list[R.Scene] = []
 
     # イントロ
     overlay, draw = d.layer()
-    y = TOP_SAFE + 180
-    R.draw_pill(draw, cfg["brand"]["series_label_sat"], d.font("bold", 40), (MARGIN, y),
-                bg=(*d.accent, 255))
-    y += 150
-    tfont, tlines = fit_font(theme, d.bold, d.content_width, 560, start_size=104,
-                             min_size=56, max_lines=4)
-    y = R.draw_lines(draw, tlines, tfont, (MARGIN, y), line_gap=1.28)
-    y += 40
-    R.draw_lines(draw, [f"{len(items)}選　最後まで観てね →"], d.font("regular", 42), (MARGIN, y),
-                 fill=(*d.accent, 255), line_gap=1.35)
-    intro_img = _image_for(items[0][0], "backdrop")
-    scenes.append(_photo_scene(intro_img, sec["intro_sec"], overlay, d,
-                               zoom=(1.14, 1.0), darken=0.68))
+    y = TOP_SAFE + 150
+    R.draw_pill(draw, d.brand["series_label_sat"], d.font("bold", 42), (MARGIN, y),
+                bg=(*pal.accent, 255), fg=(14, 14, 18, 255))
+    y += 165
+    tfont, tlines = fit_font(theme, d.bold, d.content_width, 560, start_size=116,
+                             min_size=60, max_lines=4)
+    y = R.draw_lines(draw, tlines, tfont, (MARGIN, y), line_gap=1.26)
+    y += 44
+    R.draw_lines(draw, [f"{len(items)}選　最後まで観てね →"], d.font("regular", 44),
+                 (MARGIN, y), fill=(*pal.accent, 255))
+    scenes.append(_scene(theme + "#intro", sec["intro_sec"], overlay, d, pal, zoom=(1.14, 1.0)))
 
-    # 各作品
-    for i, (movie, note) in enumerate(items, start=1):
-        poster = _image_for(movie, "poster")
-        card_w = 500
-        card_h = round(card_w * poster.height / poster.width)
-        card = poster.resize((card_w, card_h), Image.LANCZOS)
-        card_xy = ((W - card_w) // 2, TOP_SAFE + 130)
+    # 各作品（順位を巨大な数字で見せる）
+    for i, movie in enumerate(items, start=1):
+        item_pal = backdrop.palette_for(movie.key)
 
-        card_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        R.paste_card(card_layer, card, card_xy, radius=22, shadow=48)
+        deco, dd = d.layer()
+        nf = d.font("bold", 620)
+        nw = nf.getlength(str(i))
+        dd.text(((d.size[0] - nw) / 2, 430), str(i), font=nf, fill=(*item_pal.accent, 40))
 
         overlay, draw = d.layer()
-        rank_font = d.font("bold", 150)
-        draw.text((MARGIN - 6, TOP_SAFE - 60), f"{i}", font=rank_font,
-                  fill=(*d.accent, 255), stroke_width=0)
-        draw.text((MARGIN + rank_font.getlength(str(i)) + 6, TOP_SAFE + 42),
-                  "位", font=d.font("bold", 52), fill=(*d.accent, 255))
+        y = TOP_SAFE + 70
+        R.draw_pill(draw, f"第{i}位", d.font("bold", 46), (MARGIN, y),
+                    bg=(*item_pal.accent, 255), fg=(14, 14, 18, 255))
 
-        y = card_xy[1] + card_h + 46
-        tfont, tlines = fit_font(movie.title, d.bold, d.content_width, 200, start_size=66,
-                                 min_size=38, max_lines=2)
+        tfont, tlines = fit_font(movie.title, d.bold, d.content_width, 470, start_size=112,
+                                 min_size=52, max_lines=4)
+        block_h = len(tlines) * int(tfont.size * 1.22)
+        y = 830 - block_h // 2
         y = R.draw_lines(draw, tlines, tfont, (MARGIN, y), align="center",
                          box_width=d.content_width, line_gap=1.22)
-        y += 12
-        meta = f"{movie.year}　★{movie.rating_text}"
-        y = R.draw_lines(draw, [meta], d.font("regular", 34), (MARGIN, y), align="center",
-                         box_width=d.content_width, fill=(225, 225, 230, 255))
-        y += 34
-        if note.strip():
-            nfont, nlines = fit_font(note.strip(), d.regular, d.content_width - 40,
-                                     BOTTOM_SAFE - y, start_size=44, min_size=30, max_lines=3)
+        y += 26
+        if movie.meta_line:
+            y = R.draw_lines(draw, [movie.meta_line], d.font("regular", 38), (MARGIN, y),
+                             align="center", box_width=d.content_width, fill=(*item_pal.sub, 230))
+        y += 40
+        if movie.comment:
+            _rule(draw, y, d, item_pal, width=110)
+            y += 54
+            nfont, nlines = fit_font(movie.comment, d.regular, d.content_width - 40,
+                                     BOTTOM_SAFE - y, start_size=52, min_size=34, max_lines=4)
             R.draw_lines(draw, nlines, nfont, (MARGIN + 20, y), align="center",
-                         box_width=d.content_width - 40, line_gap=1.36)
+                         box_width=d.content_width - 40, line_gap=1.38)
 
-        bg = R.blurred_backdrop(poster, W, H, blur=56, darken=0.60)
-        scenes.append(_composited_scene(bg, card_layer, overlay, sec["item_sec"], d,
-                                        zoom=(1.0, 1.09)))
+        scenes.append(_scene(movie.key + f"#rank{i}", sec["item_sec"], overlay, d, item_pal,
+                             zoom=(1.0, 1.10), deco=deco))
 
-    scenes.append(_outro(d, sec["outro_sec"], _image_for(items[-1][0], "poster")))
+    scenes.append(_outro(d, sec["outro_sec"], pal, theme + "#outro"))
     return scenes
 
 
 # --- 共通パーツ -----------------------------------------------------------
 
-def _outro(d: Design, duration: float, image: Image.Image) -> R.Scene:
-    W, H = d.size
+def _rule(draw: ImageDraw.ImageDraw, y: int, d: Design, pal: Palette, width: int = 130) -> None:
+    """中央寄せの短い区切り線。"""
+    cx = d.size[0] / 2
+    draw.rounded_rectangle((cx - width / 2, y, cx + width / 2, y + 6), radius=3,
+                           fill=(*pal.accent, 220))
+
+
+def _outro(d: Design, duration: float, pal: Palette, key: str) -> R.Scene:
+    W = d.size[0]
     overlay, draw = d.layer()
     y = 700
     font, lines = fit_font(d.brand["outro_title"], d.bold, d.content_width, 480,
-                           start_size=110, min_size=60, max_lines=3)
+                           start_size=116, min_size=60, max_lines=3)
     y = R.draw_lines(draw, lines, font, (MARGIN, y), align="center",
                      box_width=d.content_width, line_gap=1.26)
-    y += 44
+    y += 40
     y = R.draw_lines(draw, d.brand["outro_sub"].split("\n"), d.font("regular", 42),
                      (MARGIN, y), align="center", box_width=d.content_width,
-                     fill=(*d.accent, 255), line_gap=1.40)
-    y += 40
+                     fill=(*pal.accent, 255), line_gap=1.40)
+    y += 46
     handle = d.brand.get("handle", "")
     if handle:
-        hf = d.font("bold", 44)
-        hw = hf.getlength(handle) + 52
+        hf = d.font("bold", 46)
+        hw = hf.getlength(handle) + 56
         R.draw_pill(draw, handle, hf, ((W - hw) / 2, y), bg=(255, 255, 255, 240),
-                    fg=(18, 18, 20, 255))
-    return _photo_scene(image, duration, overlay, d, zoom=(1.10, 1.0), darken=0.78)
+                    fg=(16, 16, 20, 255))
+    return _scene(key, duration, overlay, d, pal, zoom=(1.10, 1.0))
 
 
-def _photo_scene(image: Image.Image, duration: float, overlay: Image.Image, d: Design,
-                 zoom=(1.0, 1.10), focus_from=(0.5, 0.5), focus_to=(0.5, 0.5),
-                 darken: float = 0.55, in_dur: float = 0.45) -> R.Scene:
+def _scene(key: str, duration: float, overlay: Image.Image, d: Design, pal: Palette,
+           zoom=(1.0, 1.10), deco: Image.Image | None = None,
+           in_dur: float = 0.45) -> R.Scene:
+    """背景生成 → ビネット → 装飾 → グレイン → テキストの順に重ねる。"""
     W, H = d.size
-    if darken > 0:
-        shade = Image.new("RGB", image.size, (8, 8, 12))
-        image = Image.blend(image, shade, darken)
-    kb = R.ken_burns(image, (W, H), zoom, focus_from, focus_to, duration)
-    veil = R.scrim((W, H), top_alpha=90, bottom_alpha=170, start=0.0)
+    base, _ = backdrop.build((W, H), key, palette=pal)
+    kb = R.ken_burns(base, (W, H), zoom, (0.5, 0.5), (0.5, 0.5), duration)
+    vig = backdrop.vignette((W, H))
+    grains = backdrop.grain_layers((W, H))
 
     def frame(t: float) -> Image.Image:
-        base = kb(t)
-        base.paste(veil, (0, 0), veil)
-        return R.apply_overlay(base, overlay, t, in_dur=in_dur)
-
-    return R.Scene(duration, frame)
-
-
-def _composited_scene(bg: Image.Image, card_layer: Image.Image, overlay: Image.Image,
-                      duration: float, d: Design, zoom=(1.0, 1.08)) -> R.Scene:
-    W, H = d.size
-    kb = R.ken_burns(bg, (W, H), zoom, (0.5, 0.5), (0.5, 0.5), duration)
-
-    def frame(t: float) -> Image.Image:
-        base = kb(t)
-        base.paste(card_layer, (0, 0), card_layer)
-        return R.apply_overlay(base, overlay, t, in_dur=0.45)
+        img = kb(t)
+        img.paste(vig, (0, 0), vig)
+        if deco is not None:
+            img.paste(deco, (0, 0), deco)
+        g = grains[int(t * 12) % len(grains)]
+        img.paste(g, (0, 0), g)
+        return R.apply_overlay(img, overlay, t, in_dur=in_dur)
 
     return R.Scene(duration, frame)

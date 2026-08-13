@@ -3,7 +3,7 @@
   python -m src.main check                       疎通・環境チェック
   python -m src.main build --mode weekday        リールを生成（キューは消費しない）
   python -m src.main build --mode saturday
-  python -m src.main preview --title "タイトル"   キューを使わず1本だけ試作
+  python -m src.main preview --title "タイトル" --comment "ひとこと"   1本だけ試作
   python -m src.main publish --video-url URL      生成済みリールを投稿してキューを消費
 """
 from __future__ import annotations
@@ -18,8 +18,9 @@ from pathlib import Path
 from . import caption as caption_mod
 from . import publish as publish_mod
 from . import queue as queue_mod
+from . import movies as movies_mod
+from . import reels
 from . import render as R
-from . import reels, tmdb
 from .config import ROOT, load_config, load_dotenv
 
 OUT = ROOT / "out"
@@ -61,11 +62,8 @@ def cmd_check(args: argparse.Namespace) -> int:
     print("平日キュー残 :", queue_mod.weekday_remaining(), "件")
     print("土曜キュー残 :", queue_mod.saturday_remaining(), "バッチ")
 
-    if os.environ.get("TMDB_API_KEY"):
-        movie = tmdb.fetch(tmdb.search("君の名は。", cfg["tmdb"]["language"]), cfg)
-        print("TMDB        : OK ->", movie.title, movie.year)
-    else:
-        print("TMDB        : TMDB_API_KEY 未設定")
+    bgm = R.pick_bgm(ROOT)
+    print("BGM         :", bgm.name if bgm else "なし（無音トラックになります）")
 
     if os.environ.get("IG_USER_ID") and os.environ.get("IG_ACCESS_TOKEN"):
         try:
@@ -82,22 +80,22 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 def _build_weekday(cfg: dict, design: reels.Design) -> dict:
     index, row = queue_mod.next_weekday()
-    movie = tmdb.resolve(row.get("title", ""), row.get("tmdb_id"), cfg)
-    print(f"■ 平日リール: 『{movie.title}』({movie.year})")
-    scenes = reels.build_single(movie, row.get("comment", ""), design)
-    text = caption_mod.single(movie, row.get("comment", ""), cfg)
+    movie = movies_mod.from_row(row)
+    print(f"■ 平日リール: 『{movie.title}』({movie.year or '年不明'})")
+    scenes = reels.build_single(movie, design)
+    text = caption_mod.single(movie, cfg)
     return {"mode": "weekday", "queue_index": index, "title": movie.title,
-            "scenes": scenes, "caption": text, "slug": _slug(movie.original_title or movie.title)}
+            "scenes": scenes, "caption": text, "slug": _slug(movie.title)}
 
 
 def _build_saturday(cfg: dict, design: reels.Design) -> dict:
     batch, theme, rows = queue_mod.next_saturday()
     print(f"■ 土曜5選: {theme} (batch={batch})")
-    items: list[tuple[tmdb.Movie, str]] = []
+    items = []
     for row in rows:
-        movie = tmdb.resolve(row.get("title", ""), row.get("tmdb_id"), cfg)
-        print(f"   {row.get('rank')}位 『{movie.title}』({movie.year})")
-        items.append((movie, row.get("comment", "")))
+        movie = movies_mod.from_row(row)
+        print(f"   {row.get('rank')}位 『{movie.title}』({movie.year or '年不明'})")
+        items.append(movie)
     scenes = reels.build_top5(theme, items, design)
     text = caption_mod.top5(theme, items, cfg)
     return {"mode": "saturday", "batch": batch, "title": theme,
@@ -135,14 +133,15 @@ def cmd_build(args: argparse.Namespace) -> int:
 def cmd_preview(args: argparse.Namespace) -> int:
     cfg = load_config()
     design = reels.Design(cfg)
-    movie = tmdb.resolve(args.title, args.tmdb_id, cfg)
-    print(f"■ プレビュー: 『{movie.title}』({movie.year})")
-    scenes = reels.build_single(movie, args.comment or "", design)
+    movie = movies_mod.Movie(title=args.title, year=args.year or "",
+                             director=args.director or "", hook=args.hook or "",
+                             comment=args.comment or "", extra=args.extra or "")
+    print(f"■ プレビュー: 『{movie.title}』({movie.year or '年不明'})")
+    scenes = reels.build_single(movie, design)
     OUT.mkdir(exist_ok=True)
-    video = OUT / f"preview-{_slug(movie.original_title or movie.title)}.mp4"
+    video = OUT / f"preview-{_slug(movie.title)}.mp4"
     R.encode(scenes, video, cfg, bgm=R.pick_bgm(ROOT))
-    video.with_suffix(".txt").write_text(
-        caption_mod.single(movie, args.comment or "", cfg), encoding="utf-8")
+    video.with_suffix(".txt").write_text(caption_mod.single(movie, cfg), encoding="utf-8")
     print(f"✅ 生成: {video}")
     return 0
 
@@ -200,9 +199,12 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_build)
 
     p = sub.add_parser("preview", help="キューを使わず1本だけ試作")
-    p.add_argument("--title", default="")
-    p.add_argument("--tmdb-id", dest="tmdb_id", default=None)
+    p.add_argument("--title", required=True)
+    p.add_argument("--year", default="")
+    p.add_argument("--director", default="")
+    p.add_argument("--hook", default="")
     p.add_argument("--comment", default="")
+    p.add_argument("--extra", default="")
     p.set_defaults(func=cmd_preview)
 
     p = sub.add_parser("publish", help="直前に生成したリールを投稿")
