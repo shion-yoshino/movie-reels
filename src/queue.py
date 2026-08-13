@@ -1,0 +1,104 @@
+"""投稿キュー（CSV）の読み書き。Excel で開けるよう utf-8-sig で扱う。"""
+from __future__ import annotations
+
+import csv
+import datetime
+from pathlib import Path
+
+from .config import ROOT
+
+WEEKDAY_CSV = ROOT / "data" / "queue.csv"
+SATURDAY_CSV = ROOT / "data" / "saturday.csv"
+
+WEEKDAY_FIELDS = ["title", "tmdb_id", "comment", "posted_at", "post_id"]
+SATURDAY_FIELDS = ["batch", "theme", "rank", "title", "tmdb_id", "comment", "posted_at", "post_id"]
+
+
+def _read(path: Path, fields: list[str]) -> list[dict]:
+    if not path.exists():
+        raise SystemExit(f"キューがありません: {path}")
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f))
+    for row in rows:
+        for key in fields:
+            row.setdefault(key, "")
+            if row[key] is None:
+                row[key] = ""
+    return rows
+
+
+def _write(path: Path, fields: list[str], rows: list[dict]) -> None:
+    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def _unposted(row: dict) -> bool:
+    return not (row.get("posted_at") or "").strip()
+
+
+# --- 平日 ----------------------------------------------------------------
+
+def next_weekday() -> tuple[int, dict]:
+    rows = _read(WEEKDAY_CSV, WEEKDAY_FIELDS)
+    for i, row in enumerate(rows):
+        if _unposted(row) and (row.get("title") or row.get("tmdb_id")):
+            return i, row
+    raise SystemExit(
+        "平日キュー（data/queue.csv）に未投稿の行がありません。作品を追加してください。"
+    )
+
+
+def mark_weekday(index: int, post_id: str) -> None:
+    rows = _read(WEEKDAY_CSV, WEEKDAY_FIELDS)
+    rows[index]["posted_at"] = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+    rows[index]["post_id"] = post_id
+    _write(WEEKDAY_CSV, WEEKDAY_FIELDS, rows)
+
+
+def weekday_remaining() -> int:
+    return sum(1 for r in _read(WEEKDAY_CSV, WEEKDAY_FIELDS) if _unposted(r))
+
+
+# --- 土曜 ----------------------------------------------------------------
+
+def next_saturday() -> tuple[str, str, list[dict]]:
+    """未投稿の最初の batch を (batch, theme, rows) で返す。rows は rank 昇順。"""
+    rows = _read(SATURDAY_CSV, SATURDAY_FIELDS)
+    order: list[str] = []
+    groups: dict[str, list[dict]] = {}
+    for row in rows:
+        batch = (row.get("batch") or "").strip()
+        if not batch:
+            continue
+        if batch not in groups:
+            groups[batch] = []
+            order.append(batch)
+        groups[batch].append(row)
+
+    for batch in order:
+        group = groups[batch]
+        if all(_unposted(r) for r in group):
+            group.sort(key=lambda r: int(r.get("rank") or 0))
+            theme = next((r.get("theme") or "").strip() for r in group if (r.get("theme") or "").strip())
+            return batch, theme or "今週の5選", group
+    raise SystemExit(
+        "土曜キュー（data/saturday.csv）に未投稿の batch がありません。次の5選を追加してください。"
+    )
+
+
+def mark_saturday(batch: str, post_id: str) -> None:
+    rows = _read(SATURDAY_CSV, SATURDAY_FIELDS)
+    stamp = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+    for row in rows:
+        if (row.get("batch") or "").strip() == batch:
+            row["posted_at"] = stamp
+            row["post_id"] = post_id
+    _write(SATURDAY_CSV, SATURDAY_FIELDS, rows)
+
+
+def saturday_remaining() -> int:
+    rows = _read(SATURDAY_CSV, SATURDAY_FIELDS)
+    batches = {(r.get("batch") or "").strip() for r in rows if _unposted(r) and (r.get("batch") or "").strip()}
+    return len(batches)

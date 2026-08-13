@@ -1,0 +1,120 @@
+name: post-reel
+
+on:
+  schedule:
+    # cron は UTC。JST = UTC+9。
+    - cron: "0 10 * * 1,3,5"   # 月・水・金 19:00 JST → 1本紹介
+    - cron: "0 11 * * 6"       # 土 20:00 JST      → 5選
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: どちらのリールを作るか
+        type: choice
+        options: [auto, weekday, saturday]
+        default: auto
+      dry_run:
+        description: 生成だけして投稿しない
+        type: boolean
+        default: false
+
+concurrency:
+  group: post-reel
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+      IG_USER_ID: ${{ secrets.IG_USER_ID }}
+      IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 投稿モードを決定
+        id: mode
+        run: |
+          INPUT="${{ inputs.mode }}"
+          if [ -n "$INPUT" ] && [ "$INPUT" != "auto" ]; then
+            MODE="$INPUT"
+          elif [ "$(date -u +%u)" = "6" ]; then
+            MODE="saturday"
+          else
+            MODE="weekday"
+          fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "今回のモード: $MODE"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 依存関係をインストール
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk
+          pip install -r requirements.txt
+
+      - name: 環境チェック
+        run: python -m src.main check
+
+      - name: リールを生成
+        id: build
+        run: python -m src.main build --mode "${{ steps.mode.outputs.mode }}"
+
+      - name: 動画を Release にアップロードして公開URLを作る
+        id: host
+        if: ${{ inputs.dry_run != true }}
+        run: |
+          TAG="reel-$(date -u +%Y%m%d-%H%M%S)"
+          gh release create "$TAG" "${{ steps.build.outputs.video_path }}" \
+            --title "$TAG" \
+            --notes "自動生成: ${{ steps.build.outputs.title }}"
+          URL="${{ github.server_url }}/${{ github.repository }}/releases/download/$TAG/${{ steps.build.outputs.video_name }}"
+          echo "tag=$TAG"  >> "$GITHUB_OUTPUT"
+          echo "url=$URL"  >> "$GITHUB_OUTPUT"
+          echo "公開URL: $URL"
+
+      - name: Instagram に投稿
+        id: publish
+        if: ${{ inputs.dry_run != true }}
+        run: python -m src.main publish --video-url "${{ steps.host.outputs.url }}"
+
+      - name: キューの消化状況をコミット
+        if: ${{ inputs.dry_run != true && success() }}
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/queue.csv data/saturday.csv
+          if git diff --cached --quiet; then
+            echo "変更なし"
+          else
+            git commit -m "chore(queue): ${{ steps.build.outputs.title }} を投稿済みにする"
+            git push
+          fi
+
+      - name: 生成物を成果物として保存
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reel-${{ steps.mode.outputs.mode }}-${{ github.run_id }}
+          path: |
+            out/*.mp4
+            out/*.txt
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: 古い Release を掃除（直近10件を残す）
+        if: ${{ inputs.dry_run != true && success() }}
+        continue-on-error: true
+        run: |
+          gh release list --limit 200 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("reel-"))] | sort_by(.createdAt) | reverse | .[10:] | .[].tagName' \
+            | while read -r tag; do
+                [ -n "$tag" ] && gh release delete "$tag" --cleanup-tag --yes
+              done

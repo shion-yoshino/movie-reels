@@ -1,0 +1,47 @@
+name: token-check
+
+on:
+  schedule:
+    - cron: "0 0 * * 1"   # 毎週月曜 9:00 JST
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: アクセストークンの有効性を確認
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json, os, sys, urllib.parse, requests
+          v = "v21.0"
+          uid = os.environ["IG_USER_ID"]; tok = os.environ["IG_ACCESS_TOKEN"]
+          r = requests.get(f"https://graph.facebook.com/{v}/{uid}",
+                           params={"fields": "username,account_type", "access_token": tok}, timeout=30)
+          if not r.ok:
+              print("❌ トークンが無効です:", r.text[:500])
+              sys.exit(1)
+          print("✅ トークン有効:", r.json())
+          d = requests.get(f"https://graph.facebook.com/{v}/debug_token",
+                           params={"input_token": tok, "access_token": tok}, timeout=30)
+          if d.ok:
+              info = d.json().get("data", {})
+              exp = info.get("expires_at", 0)
+              if exp == 0:
+                  print("有効期限: 無期限（システムユーザートークン）")
+              else:
+                  import datetime
+                  when = datetime.datetime.fromtimestamp(exp, datetime.timezone.utc)
+                  left = (when - datetime.datetime.now(datetime.timezone.utc)).days
+                  print(f"有効期限: {when.isoformat()} (残り {left} 日)")
+                  if left < 14:
+                      print("❌ まもなく失効します。README の手順でトークンを再発行してください。")
+                      sys.exit(1)
+          PY

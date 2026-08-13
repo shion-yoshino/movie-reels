@@ -1,0 +1,70 @@
+{
+  "video": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "crossfade": 0.35,
+    "bitrate": "8M"
+  },
+  "brand": {
+    "accent": "#FFC94A",
+    "sub_accent": "#FF6B6B",
+    "handle": "@shionmovie",
+    "series_label": "今日の1本",
+    "series_label_sat": "今週の5選",
+    "outro_title": "保存して\nあとで観る",
+    "outro_sub": "毎週 月・水・金 は1本紹介\n土曜は5選まとめ"
+  },
+  "font": {
+    "bold_path": null,
+    "bold_index": 0,
+    "regular_path": null,
+    "regular_index": 0
+  },
+  "weekday": {
+    "hook_sec": 2.6,
+    "poster_sec": 5.2,
+    "synopsis_sec": 6.4,
+    "comment_sec": 4.4,
+    "outro_sec": 2.6
+  },
+  "saturday": {
+    "intro_sec": 3.0,
+    "item_sec": 6.2,
+    "outro_sec": 3.0
+  },
+  "caption": {
+    "hashtags": [
+      "#映画",
+      "#映画好きな人と繋がりたい",
+      "#映画紹介",
+      "#映画好き",
+      "#おすすめ映画",
+      "#シネマ",
+      "#映画レビュー",
+      "#週末映画",
+      "#映画部"
+    ],
+    "hashtags_saturday": [
+      "#映画5選",
+      "#映画まとめ",
+      "#おすすめ映画",
+      "#映画好きな人と繋がりたい",
+      "#映画紹介",
+      "#映画",
+      "#週末は映画",
+      "#映画部"
+    ],
+    "footer": "※データ提供: TMDB（このアカウントはTMDBの承認・認定を受けたものではありません）"
+  },
+  "tmdb": {
+    "language": "ja-JP",
+    "image_base": "https://image.tmdb.org/t/p/original"
+  },
+  "publish": {
+    "graph_version": "v21.0",
+    "share_to_feed": true,
+    "poll_interval_sec": 6,
+    "poll_timeout_sec": 420
+  }
+}

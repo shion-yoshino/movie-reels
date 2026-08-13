@@ -1,0 +1,218 @@
+"""CLI エントリポイント。
+
+  python -m src.main check                       疎通・環境チェック
+  python -m src.main build --mode weekday        リールを生成（キューは消費しない）
+  python -m src.main build --mode saturday
+  python -m src.main preview --title "タイトル"   キューを使わず1本だけ試作
+  python -m src.main publish --video-url URL      生成済みリールを投稿してキューを消費
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import os
+import sys
+from pathlib import Path
+
+from . import caption as caption_mod
+from . import publish as publish_mod
+from . import queue as queue_mod
+from . import render as R
+from . import reels, tmdb
+from .config import ROOT, load_config, load_dotenv
+
+OUT = ROOT / "out"
+MANIFEST = OUT / "manifest.json"
+
+# Windows の既定は cp932 で、絵文字入りのキャプションを print できないため UTF-8 に固定する
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
+
+def _stamp() -> str:
+    return datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+
+
+def _gh_output(**kv) -> None:
+    path = os.environ.get("GITHUB_OUTPUT")
+    if not path:
+        return
+    with open(path, "a", encoding="utf-8") as f:
+        for key, value in kv.items():
+            f.write(f"{key}={value}\n")
+
+
+def _slug(text: str) -> str:
+    keep = [c if (c.isalnum() or c in "-_") else "-" for c in text]
+    return "".join(keep).strip("-")[:40] or "reel"
+
+
+# --- コマンド -------------------------------------------------------------
+
+def cmd_check(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    print("ffmpeg      :", R.ffmpeg_path())
+    from .config import resolve_fonts
+    fonts = resolve_fonts(cfg)
+    print("font(bold)  :", fonts["bold"][0])
+    print("font(reg)   :", fonts["regular"][0])
+    print("平日キュー残 :", queue_mod.weekday_remaining(), "件")
+    print("土曜キュー残 :", queue_mod.saturday_remaining(), "バッチ")
+
+    if os.environ.get("TMDB_API_KEY"):
+        movie = tmdb.fetch(tmdb.search("君の名は。", cfg["tmdb"]["language"]), cfg)
+        print("TMDB        : OK ->", movie.title, movie.year)
+    else:
+        print("TMDB        : TMDB_API_KEY 未設定")
+
+    if os.environ.get("IG_USER_ID") and os.environ.get("IG_ACCESS_TOKEN"):
+        try:
+            me = publish_mod.whoami(cfg)
+            print("Instagram   : OK -> @{} / 投稿数 {} / フォロワー {}".format(
+                me.get("username"), me.get("media_count"), me.get("followers_count")))
+        except Exception as e:  # noqa: BLE001
+            print("Instagram   : NG ->", e)
+            return 1
+    else:
+        print("Instagram   : IG_USER_ID / IG_ACCESS_TOKEN 未設定")
+    return 0
+
+
+def _build_weekday(cfg: dict, design: reels.Design) -> dict:
+    index, row = queue_mod.next_weekday()
+    movie = tmdb.resolve(row.get("title", ""), row.get("tmdb_id"), cfg)
+    print(f"■ 平日リール: 『{movie.title}』({movie.year})")
+    scenes = reels.build_single(movie, row.get("comment", ""), design)
+    text = caption_mod.single(movie, row.get("comment", ""), cfg)
+    return {"mode": "weekday", "queue_index": index, "title": movie.title,
+            "scenes": scenes, "caption": text, "slug": _slug(movie.original_title or movie.title)}
+
+
+def _build_saturday(cfg: dict, design: reels.Design) -> dict:
+    batch, theme, rows = queue_mod.next_saturday()
+    print(f"■ 土曜5選: {theme} (batch={batch})")
+    items: list[tuple[tmdb.Movie, str]] = []
+    for row in rows:
+        movie = tmdb.resolve(row.get("title", ""), row.get("tmdb_id"), cfg)
+        print(f"   {row.get('rank')}位 『{movie.title}』({movie.year})")
+        items.append((movie, row.get("comment", "")))
+    scenes = reels.build_top5(theme, items, design)
+    text = caption_mod.top5(theme, items, cfg)
+    return {"mode": "saturday", "batch": batch, "title": theme,
+            "scenes": scenes, "caption": text, "slug": _slug(f"top5-{batch}")}
+
+
+def cmd_build(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    design = reels.Design(cfg)
+    plan = _build_weekday(cfg, design) if args.mode == "weekday" else _build_saturday(cfg, design)
+
+    OUT.mkdir(exist_ok=True)
+    name = f"{_stamp()}-{plan['mode']}-{plan['slug']}.mp4"
+    video = OUT / name
+    bgm = R.pick_bgm(ROOT)
+    print(f"  BGM: {bgm.name if bgm else '（なし・無音トラック）'}")
+    R.encode(plan["scenes"], video, cfg, bgm=bgm)
+
+    caption_path = video.with_suffix(".txt")
+    caption_path.write_text(plan["caption"], encoding="utf-8")
+
+    manifest = {k: v for k, v in plan.items() if k != "scenes"}
+    manifest["video"] = str(video)
+    manifest["video_name"] = name
+    manifest["caption_file"] = str(caption_path)
+    MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    size_mb = video.stat().st_size / 1e6
+    print(f"✅ 生成: {video}  ({size_mb:.1f} MB)")
+    print(f"   キャプション: {caption_path}")
+    _gh_output(video_path=str(video), video_name=name, mode=plan["mode"], title=plan["title"])
+    return 0
+
+
+def cmd_preview(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    design = reels.Design(cfg)
+    movie = tmdb.resolve(args.title, args.tmdb_id, cfg)
+    print(f"■ プレビュー: 『{movie.title}』({movie.year})")
+    scenes = reels.build_single(movie, args.comment or "", design)
+    OUT.mkdir(exist_ok=True)
+    video = OUT / f"preview-{_slug(movie.original_title or movie.title)}.mp4"
+    R.encode(scenes, video, cfg, bgm=R.pick_bgm(ROOT))
+    video.with_suffix(".txt").write_text(
+        caption_mod.single(movie, args.comment or "", cfg), encoding="utf-8")
+    print(f"✅ 生成: {video}")
+    return 0
+
+
+def cmd_publish(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    text = Path(manifest["caption_file"]).read_text(encoding="utf-8")
+
+    url = args.video_url or (
+        os.environ.get("PUBLIC_VIDEO_BASE_URL", "").rstrip("/") + "/" + manifest["video_name"]
+        if os.environ.get("PUBLIC_VIDEO_BASE_URL") else None
+    )
+    if not url:
+        raise SystemExit("--video-url か PUBLIC_VIDEO_BASE_URL が必要です。")
+
+    print(f"■ 投稿: {manifest['title']}")
+    print(f"  動画URL: {url}")
+    if args.dry_run:
+        print("  --dry-run のため投稿しません。")
+        print("--- キャプション ---")
+        print(text)
+        return 0
+
+    media_id = publish_mod.publish_reel(url, text, cfg)
+    link = publish_mod.permalink(media_id, cfg)
+
+    if manifest["mode"] == "weekday":
+        queue_mod.mark_weekday(manifest["queue_index"], media_id)
+        left = queue_mod.weekday_remaining()
+        print(f"  平日キュー残り: {left} 件")
+        if left <= 3:
+            print("  ⚠ 平日キューが残りわずかです。data/queue.csv に追加してください。")
+    else:
+        queue_mod.mark_saturday(manifest["batch"], media_id)
+        left = queue_mod.saturday_remaining()
+        print(f"  土曜キュー残り: {left} バッチ")
+        if left <= 1:
+            print("  ⚠ 土曜キューが残りわずかです。data/saturday.csv に追加してください。")
+
+    print(f"✅ 投稿完了: {link or media_id}")
+    _gh_output(media_id=media_id, permalink=link or "")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    load_dotenv()
+    parser = argparse.ArgumentParser(prog="movie-reels", description="映画リールの生成と自動投稿")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("check", help="環境と各APIの疎通を確認").set_defaults(func=cmd_check)
+
+    p = sub.add_parser("build", help="キューの先頭からリールを生成")
+    p.add_argument("--mode", choices=["weekday", "saturday"], required=True)
+    p.set_defaults(func=cmd_build)
+
+    p = sub.add_parser("preview", help="キューを使わず1本だけ試作")
+    p.add_argument("--title", default="")
+    p.add_argument("--tmdb-id", dest="tmdb_id", default=None)
+    p.add_argument("--comment", default="")
+    p.set_defaults(func=cmd_preview)
+
+    p = sub.add_parser("publish", help="直前に生成したリールを投稿")
+    p.add_argument("--video-url", dest="video_url", default=None)
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(func=cmd_publish)
+
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
