@@ -1,0 +1,14 @@
+# GitHub Actions は Linux で動くため、改行を LF に固定する。
+# （CRLF のままだと workflow 内のヒアドキュメントが終端を認識できず失敗する）
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.mp4 binary
+*.mp3 binary
+*.m4a binary
+*.wav binary
+*.ttf binary
+*.otf binary
+*.ttc binary
+*.bat text eol=crlf

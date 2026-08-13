@@ -4,7 +4,6 @@ cache/
 README.html
 __pycache__/
 *.pyc
-assets/bgm/*
-!assets/bgm/README.md
-assets/fonts/*
-!assets/fonts/README.md
+# BGM とフォントは GitHub Actions 側でも必要なのでコミットする。
+# ただし public リポジトリなので、再配布が許諾されている音源のみ置くこと
+# （詳細は assets/bgm/README.md）。
