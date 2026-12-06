@@ -58,7 +58,8 @@ def single(movie: Movie, d: Design) -> Image.Image:
     _center_pill(draw, d, d.brand["series_label"], GRID_TOP + 40, pal)
 
     # 作品名を最大限大きく。一覧の小さいタイルでも読めることを最優先にする
-    tfont, tlines = fit_font(movie.title, d.bold, d.content_width, 600, start_size=160,
+    # 行末の「・」「、」は禁則でぶら下がるので、その分だけ幅に余裕を残す
+    tfont, tlines = fit_font(movie.title, d.bold, d.content_width - 90, 600, start_size=160,
                              min_size=76, line_gap=1.18, max_lines=3)
     block = len(tlines) * int(tfont.size * 1.18)
     y = 930 - block // 2

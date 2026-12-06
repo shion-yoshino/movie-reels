@@ -27,7 +27,7 @@ def sanitize(text: str) -> str:
     out = []
     for ch in text:
         cp = ord(ch)
-        if cp in keep or 0x2190 <= cp <= 0x21FF:   # 矢印も残す
+        if cp in keep or 0x2190 <= cp <= 0x21FF or 0x2460 <= cp <= 0x24FF:  # 矢印・①②③も残す
             out.append(ch)
         elif cp > 0xFFFF or 0x2300 <= cp <= 0x27BF or 0xFE00 <= cp <= 0xFE0F or 0x2B00 <= cp <= 0x2BFF:
             continue
