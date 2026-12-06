@@ -74,7 +74,9 @@ jobs:
           gh release create "$TAG" "${{ steps.build.outputs.video_path }}" \
             --title "$TAG" \
             --notes "自動生成: ${{ steps.build.outputs.title }}"
-          URL="${{ github.server_url }}/${{ github.repository }}/releases/download/$TAG/${{ steps.build.outputs.video_name }}"
+          # GitHub がファイル名を置き換える場合があるので、組み立てずに実際のURLを取得する
+          URL=$(gh release view "$TAG" --json assets --jq '.assets[0].url')
+          if [ -z "$URL" ]; then echo "動画のURLを取得できませんでした"; exit 1; fi
           echo "tag=$TAG"  >> "$GITHUB_OUTPUT"
           echo "url=$URL"  >> "$GITHUB_OUTPUT"
           echo "公開URL: $URL"

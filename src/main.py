@@ -46,8 +46,11 @@ def _gh_output(**kv) -> None:
 
 
 def _slug(text: str) -> str:
-    keep = [c if (c.isalnum() or c in "-_") else "-" for c in text]
-    return "".join(keep).strip("-")[:40] or "reel"
+    # GitHub Release は ASCII 以外のファイル名を勝手に置き換えるため、
+    # 動画URLを確実に組み立てられるよう英数字だけにする（日本語タイトルは空になる）
+    keep = [c if (c.isascii() and (c.isalnum() or c in "-_")) else "-" for c in text]
+    slug = "-".join(part for part in "".join(keep).split("-") if part)
+    return slug[:40] or "reel"
 
 
 # --- コマンド -------------------------------------------------------------
