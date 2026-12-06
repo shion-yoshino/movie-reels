@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 from . import caption as caption_mod
+from . import cover as cover_mod
 from . import publish as publish_mod
 from . import queue as queue_mod
 from . import movies as movies_mod
@@ -88,7 +89,8 @@ def _build_weekday(cfg: dict, design: reels.Design) -> dict:
     scenes = reels.build_single(movie, design)
     text = caption_mod.single(movie, cfg)
     return {"mode": "weekday", "queue_index": index, "title": movie.title,
-            "scenes": scenes, "caption": text, "slug": _slug(movie.title)}
+            "scenes": scenes, "cover": cover_mod.single(movie, design),
+            "caption": text, "slug": _slug(movie.title)}
 
 
 def _build_saturday(cfg: dict, design: reels.Design) -> dict:
@@ -102,7 +104,8 @@ def _build_saturday(cfg: dict, design: reels.Design) -> dict:
     scenes = reels.build_top5(theme, items, design)
     text = caption_mod.top5(theme, items, cfg)
     return {"mode": "saturday", "batch": batch, "title": theme,
-            "scenes": scenes, "caption": text, "slug": _slug(f"top5-{batch}")}
+            "scenes": scenes, "cover": cover_mod.top5(theme, items, design),
+            "caption": text, "slug": _slug(f"top5-{batch}")}
 
 
 def cmd_build(args: argparse.Namespace) -> int:
@@ -120,16 +123,22 @@ def cmd_build(args: argparse.Namespace) -> int:
     caption_path = video.with_suffix(".txt")
     caption_path.write_text(plan["caption"], encoding="utf-8")
 
-    manifest = {k: v for k, v in plan.items() if k != "scenes"}
+    cover_path = video.with_suffix(".jpg")
+    plan["cover"].save(cover_path, "JPEG", quality=92)
+
+    manifest = {k: v for k, v in plan.items() if k not in ("scenes", "cover")}
     manifest["video"] = str(video)
     manifest["video_name"] = name
+    manifest["cover_name"] = cover_path.name
     manifest["caption_file"] = str(caption_path)
     MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
     size_mb = video.stat().st_size / 1e6
     print(f"✅ 生成: {video}  ({size_mb:.1f} MB)")
+    print(f"   カバー画像: {cover_path}")
     print(f"   キャプション: {caption_path}")
-    _gh_output(video_path=str(video), video_name=name, mode=plan["mode"], title=plan["title"])
+    _gh_output(video_path=str(video), video_name=name, cover_path=str(cover_path),
+               mode=plan["mode"], title=plan["title"])
     return 0
 
 
@@ -145,7 +154,8 @@ def cmd_preview(args: argparse.Namespace) -> int:
     video = OUT / f"preview-{_slug(movie.title)}.mp4"
     R.encode(scenes, video, cfg, bgm=R.pick_bgm(ROOT))
     video.with_suffix(".txt").write_text(caption_mod.single(movie, cfg), encoding="utf-8")
-    print(f"✅ 生成: {video}")
+    cover_mod.single(movie, design).save(video.with_suffix(".jpg"), "JPEG", quality=92)
+    print(f"✅ 生成: {video}（カバー画像 .jpg も出力）")
     return 0
 
 
@@ -161,15 +171,20 @@ def cmd_publish(args: argparse.Namespace) -> int:
     if not url:
         raise SystemExit("--video-url か PUBLIC_VIDEO_BASE_URL が必要です。")
 
+    cover_url = args.cover_url
+    if not cover_url and os.environ.get("PUBLIC_VIDEO_BASE_URL") and manifest.get("cover_name"):
+        cover_url = os.environ["PUBLIC_VIDEO_BASE_URL"].rstrip("/") + "/" + manifest["cover_name"]
+
     print(f"■ 投稿: {manifest['title']}")
     print(f"  動画URL: {url}")
+    print(f"  カバーURL: {cover_url or '（なし：動画の最初のコマがサムネイルになります）'}")
     if args.dry_run:
         print("  --dry-run のため投稿しません。")
         print("--- キャプション ---")
         print(text)
         return 0
 
-    media_id = publish_mod.publish_reel(url, text, cfg)
+    media_id = publish_mod.publish_reel(url, text, cfg, cover_url=cover_url)
     link = publish_mod.permalink(media_id, cfg)
 
     if manifest["mode"] == "weekday":
@@ -212,6 +227,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("publish", help="直前に生成したリールを投稿")
     p.add_argument("--video-url", dest="video_url", default=None)
+    p.add_argument("--cover-url", dest="cover_url", default=None)
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(func=cmd_publish)
 

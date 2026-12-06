@@ -69,6 +69,8 @@ def publish_reel(video_url: str, caption: str, cfg: dict, cover_url: str | None 
     pub = cfg["publish"]
 
     check_video_url(video_url)
+    if cover_url:
+        check_video_url(cover_url)
 
     payload = {
         "media_type": "REELS",

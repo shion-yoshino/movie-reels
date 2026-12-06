@@ -71,20 +71,28 @@ jobs:
         if: ${{ inputs.dry_run != true }}
         run: |
           TAG="reel-$(date -u +%Y%m%d-%H%M%S)"
-          gh release create "$TAG" "${{ steps.build.outputs.video_path }}" \
+          gh release create "$TAG" \
+            "${{ steps.build.outputs.video_path }}" \
+            "${{ steps.build.outputs.cover_path }}" \
             --title "$TAG" \
             --notes "自動生成: ${{ steps.build.outputs.title }}"
           # GitHub がファイル名を置き換える場合があるので、組み立てずに実際のURLを取得する
-          URL=$(gh release view "$TAG" --json assets --jq '.assets[0].url')
+          URL=$(gh release view "$TAG" --json assets --jq '.assets[] | select(.name | endswith(".mp4")) | .url')
+          COVER=$(gh release view "$TAG" --json assets --jq '.assets[] | select(.name | endswith(".jpg")) | .url')
           if [ -z "$URL" ]; then echo "動画のURLを取得できませんでした"; exit 1; fi
-          echo "tag=$TAG"  >> "$GITHUB_OUTPUT"
-          echo "url=$URL"  >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG"      >> "$GITHUB_OUTPUT"
+          echo "url=$URL"      >> "$GITHUB_OUTPUT"
+          echo "cover=$COVER"  >> "$GITHUB_OUTPUT"
           echo "公開URL: $URL"
+          echo "カバーURL: $COVER"
 
       - name: Instagram に投稿
         id: publish
         if: ${{ inputs.dry_run != true }}
-        run: python -m src.main publish --video-url "${{ steps.host.outputs.url }}"
+        run: >-
+          python -m src.main publish
+          --video-url "${{ steps.host.outputs.url }}"
+          --cover-url "${{ steps.host.outputs.cover }}"
 
       - name: キューの消化状況をコミット
         if: ${{ inputs.dry_run != true && success() }}
@@ -106,6 +114,7 @@ jobs:
           name: reel-${{ steps.mode.outputs.mode }}-${{ github.run_id }}
           path: |
             out/*.mp4
+            out/*.jpg
             out/*.txt
           retention-days: 14
           if-no-files-found: warn
