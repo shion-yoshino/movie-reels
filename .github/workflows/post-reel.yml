@@ -94,12 +94,16 @@ jobs:
           --video-url "${{ steps.host.outputs.url }}"
           --cover-url "${{ steps.host.outputs.cover }}"
 
-      - name: キューの消化状況をコミット
+      - name: リンクページを更新
+        if: ${{ inputs.dry_run != true && success() }}
+        run: python -m src.main site
+
+      - name: キューの消化状況とリンクページをコミット
         if: ${{ inputs.dry_run != true && success() }}
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/queue.csv data/saturday.csv
+          git add data/queue.csv data/saturday.csv docs/
           if git diff --cached --quiet; then
             echo "変更なし"
           else

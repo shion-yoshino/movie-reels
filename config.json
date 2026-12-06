@@ -55,6 +55,13 @@
       "#映画部"
     ]
   },
+  "affiliate": {
+    "amazon_tag": "",
+    "rakuten_id": "",
+    "site_url": "https://shion-yoshino.github.io/movie-reels/",
+    "caption_pr_prefix": "【PR】",
+    "caption_link_line": "📎 配信・購入リンクはプロフィールのリンクから"
+  },
   "publish": {
     "graph_version": "v21.0",
     "share_to_feed": true,

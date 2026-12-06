@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>shionmovie | 紹介した映画のリンク集</title>
+<meta name="description" content="Instagram @shionmovie で紹介した映画の配信・購入リンク集">
+<meta name="robots" content="index,follow">
+<style>
+:root{--bg:#0d0d10;--fg:#f2f2f4;--sub:#a9a9b3;--line:#26262d}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);
+  font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,system-ui,sans-serif;line-height:1.7}
+.wrap{max-width:640px;margin:0 auto;padding:28px 16px 64px}
+header{text-align:center;padding:12px 0 8px}
+header h1{font-size:30px;letter-spacing:.04em;margin:0}
+header p{color:var(--sub);margin:6px 0 16px;font-size:14px}
+.ig{display:inline-block;padding:9px 18px;border-radius:999px;border:1px solid #3a3a44;
+  color:var(--fg);text-decoration:none;font-size:14px;font-weight:700}
+.pr{margin:20px 0 14px;padding:10px 14px;border-radius:10px;background:#1a1a20;color:var(--sub);font-size:12.5px}
+.search{width:100%;margin:0 0 18px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);
+  background:#15151a;color:var(--fg);font-size:16px}
+.card{position:relative;margin:0 0 16px;padding:20px 18px 18px;border-radius:18px;overflow:hidden;
+  background:radial-gradient(120% 90% at 85% 0%,var(--c1),transparent 60%),var(--c2);
+  border:1px solid rgba(255,255,255,.06)}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.tag{background:var(--accent);color:#111;font-weight:800;font-size:12px;padding:3px 10px;border-radius:999px}
+time{color:var(--sub);font-size:12px}
+h2{font-size:26px;line-height:1.3;margin:6px 0 4px;letter-spacing:.02em}
+h3{font-size:19px;line-height:1.35;margin:0 0 2px}
+.meta{color:var(--sub);font-size:13px}
+.hook{color:var(--accent);font-weight:700;margin-top:10px}
+.body p,.item p{margin:8px 0 0;font-size:15px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.btn{flex:1 1 auto;text-align:center;padding:11px 14px;border-radius:12px;font-weight:800;font-size:14px;
+  text-decoration:none;color:#111;min-width:140px}
+.btn.amazon{background:#ffb84d}
+.btn.rakuten{background:#ff5a5a;color:#fff}
+.btns.compact{gap:6px;margin-top:10px}
+.btns.compact .btn{min-width:0;flex:1 1 0;padding:8px 6px;font-size:12.5px;border-radius:10px;white-space:nowrap}
+.top5 ol{list-style:none;padding:0;margin:10px 0 0}
+.top5 li{display:flex;gap:12px;padding:14px 0;border-top:1px solid rgba(255,255,255,.08)}
+.rank{font-size:30px;font-weight:900;color:var(--accent);min-width:28px;line-height:1.1}
+.item{flex:1;min-width:0}
+.empty{color:var(--sub);text-align:center;padding:40px 0}
+footer{margin-top:28px;color:var(--sub);font-size:12px;text-align:center;line-height:1.8}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>shionmovie</h1>
+    <p>Instagramで紹介した映画の、配信・購入リンクをまとめています</p>
+    <a class="ig" href="https://www.instagram.com/shionmovie/" target="_blank" rel="noopener">Instagram を見る</a>
+  </header>
+  <div class="pr">PR｜当ページはアフィリエイト広告を利用しています。</div>
+  <input id="q" class="search" type="search" placeholder="作品名・監督で探す" aria-label="作品を検索">
+  
+<article class="card" style="--accent:#ff925c;--c1:#541622;--c2:#180a0e"
+  data-q="ショーシャンクの空に フランク・ダラボン 1994 刑務所の壁より、諦めない心の方が硬い。ラスト10分のために全部ある。">
+  <div class="head">
+    <span class="tag">今日の1本</span><time>2026.12.6</time>
+  </div>
+  <h2>ショーシャンクの空に</h2>
+  <div class="meta">1994 / フランク・ダラボン</div>
+  <div class="hook">「希望はいいものだ」を２時間２２分かけて証明する映画</div>
+  <div class="body"><p>刑務所の壁より、諦めない心の方が硬い。ラスト10分のために全部ある。</p><p>何かに行き詰まっている人へ</p></div>
+  
+</article>
+  <footer>
+    当ページはアフィリエイト広告を利用しています。<br>
+    リンク先の価格・配信状況は変わることがあります。最新の情報は各ショップでご確認ください。<br>
+    最終更新 2026.12.06
+  </footer>
+</div>
+<script>
+const box=document.getElementById('q');
+box&&box.addEventListener('input',()=>{const v=box.value.trim().toLowerCase();
+document.querySelectorAll('.card').forEach(c=>{c.style.display=!v||c.dataset.q.includes(v)?'':'none'})});
+</script>
+</body>
+</html>

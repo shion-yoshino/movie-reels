@@ -205,6 +205,13 @@ def cmd_publish(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_site(args: argparse.Namespace) -> int:
+    from . import site as site_mod
+    out = site_mod.build(load_config())
+    print(f"✅ リンクページを更新: {out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     load_dotenv()
     parser = argparse.ArgumentParser(prog="movie-reels", description="映画リールの生成と自動投稿")
@@ -230,6 +237,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--cover-url", dest="cover_url", default=None)
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(func=cmd_publish)
+
+    sub.add_parser("site", help="プロフィール用のリンクページ(docs/index.html)を更新") \
+        .set_defaults(func=cmd_site)
 
     args = parser.parse_args(argv)
     return args.func(args)
