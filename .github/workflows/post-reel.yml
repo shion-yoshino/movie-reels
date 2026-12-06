@@ -29,6 +29,8 @@ jobs:
     env:
       IG_USER_ID: ${{ secrets.IG_USER_ID }}
       IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+      # data/ig_token.enc（毎週自動延長されるトークン）の復号キー。あればそちらを優先する
+      TOKEN_KEY: ${{ secrets.TOKEN_KEY }}
       GH_TOKEN: ${{ github.token }}
 
     steps:
@@ -108,7 +110,7 @@ jobs:
             echo "変更なし"
           else
             git commit -m "chore(queue): ${{ steps.build.outputs.title }} を投稿済みにする"
-            git push
+            for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
           fi
 
       - name: 生成物を成果物として保存

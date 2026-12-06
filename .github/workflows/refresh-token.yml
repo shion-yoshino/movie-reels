@@ -1,0 +1,68 @@
+name: refresh-token
+
+# Instagram のシステムユーザートークンは60日で失効するが、期限内なら API で
+# 延長（再発行）できる。毎週延長して data/ig_token.enc に暗号化して保存するので、
+# 手作業での再発行は不要になる。
+
+on:
+  schedule:
+    - cron: "0 0 * * 1"   # 毎週月曜 9:00 JST
+  workflow_dispatch:
+
+concurrency:
+  group: repo-write
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      META_APP_ID: "1030981693165968"
+      META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
+      TOKEN_KEY: ${{ secrets.TOKEN_KEY }}
+      IG_USER_ID: ${{ secrets.IG_USER_ID }}
+      FALLBACK_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: トークンを延長して暗号化保存
+        run: |
+          set -euo pipefail
+          dec() { openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -a -A -pass env:TOKEN_KEY -in data/ig_token.enc; }
+          if [ -f data/ig_token.enc ]; then CUR=$(dec); else CUR="$FALLBACK_TOKEN"; fi
+          echo "::add-mask::$CUR"
+
+          RES=$(curl -sS --get "https://graph.facebook.com/v21.0/oauth/access_token" \
+            --data-urlencode "grant_type=fb_exchange_token" \
+            --data-urlencode "client_id=$META_APP_ID" \
+            --data-urlencode "client_secret=$META_APP_SECRET" \
+            --data-urlencode "fb_exchange_token=$CUR" \
+            --data-urlencode "set_token_expires_in_60_days=true")
+          NEW=$(echo "$RES" | jq -r '.access_token // empty')
+          if [ -z "$NEW" ]; then
+            echo "❌ 延長に失敗しました: $(echo "$RES" | jq -c '.error // .')"
+            exit 1
+          fi
+          echo "::add-mask::$NEW"
+
+          WHO=$(curl -sS --get "https://graph.facebook.com/v21.0/$IG_USER_ID" \
+            --data-urlencode "fields=username" --data-urlencode "access_token=$NEW" | jq -r '.username // empty')
+          if [ -z "$WHO" ]; then echo "❌ 新しいトークンで Instagram に接続できません"; exit 1; fi
+
+          EXP=$(curl -sS --get "https://graph.facebook.com/v21.0/debug_token" \
+            --data-urlencode "input_token=$NEW" \
+            --data-urlencode "access_token=$META_APP_ID|$META_APP_SECRET" | jq -r '.data.expires_at // 0')
+          echo "✅ @$WHO のトークンを延長しました（失効予定: $(date -u -d "@$EXP" '+%Y-%m-%d' 2>/dev/null || echo "$EXP")）"
+
+          printf '%s' "$NEW" | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -a -A -pass env:TOKEN_KEY -out data/ig_token.enc
+
+      - name: 暗号化トークンをコミット
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/ig_token.enc
+          if git diff --cached --quiet; then echo "変更なし"; exit 0; fi
+          git commit -m "chore(token): Instagram トークンを自動延長"
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done

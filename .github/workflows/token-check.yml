@@ -1,47 +1,50 @@
 name: token-check
 
+# トークンは refresh-token workflow が毎週延長している。
+# ここでは「延長が止まっていないか」を見張り、失効が近づいたら失敗させて通知する。
+
 on:
   schedule:
-    - cron: "0 0 * * 1"   # 毎週月曜 9:00 JST
+    - cron: "0 3 * * 1"   # 毎週月曜 12:00 JST（refresh-token の後）
   workflow_dispatch:
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    env:
+      IG_USER_ID: ${{ secrets.IG_USER_ID }}
+      IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+      TOKEN_KEY: ${{ secrets.TOKEN_KEY }}
+      META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install requests
-      - name: アクセストークンの有効性を確認
-        env:
-          IG_USER_ID: ${{ secrets.IG_USER_ID }}
-          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+      - name: アクセストークンの有効性と残り日数を確認
         run: |
           python - <<'PY'
-          import json, os, sys, urllib.parse, requests
+          import datetime, os, sys, requests
+          from src.config import load_dotenv
+          load_dotenv()  # data/ig_token.enc があれば復号して使う
           v = "v21.0"
-          uid = os.environ["IG_USER_ID"]; tok = os.environ["IG_ACCESS_TOKEN"]
+          uid, tok = os.environ["IG_USER_ID"], os.environ["IG_ACCESS_TOKEN"]
           r = requests.get(f"https://graph.facebook.com/{v}/{uid}",
-                           params={"fields": "username,account_type", "access_token": tok}, timeout=30)
+                           params={"fields": "username", "access_token": tok}, timeout=30)
           if not r.ok:
-              print("❌ トークンが無効です:", r.text[:500])
-              sys.exit(1)
-          print("✅ トークン有効:", r.json())
+              print("❌ トークンが無効です:", r.text[:300]); sys.exit(1)
+          print("✅ トークン有効: @" + r.json().get("username", "?"))
+          app = f"1030981693165968|{os.environ.get('META_APP_SECRET', '')}"
           d = requests.get(f"https://graph.facebook.com/{v}/debug_token",
-                           params={"input_token": tok, "access_token": tok}, timeout=30)
-          if d.ok:
-              info = d.json().get("data", {})
-              exp = info.get("expires_at", 0)
-              if exp == 0:
-                  print("有効期限: 無期限（システムユーザートークン）")
-              else:
-                  import datetime
-                  when = datetime.datetime.fromtimestamp(exp, datetime.timezone.utc)
-                  left = (when - datetime.datetime.now(datetime.timezone.utc)).days
-                  print(f"有効期限: {when.isoformat()} (残り {left} 日)")
-                  if left < 14:
-                      print("❌ まもなく失効します。README の手順でトークンを再発行してください。")
-                      sys.exit(1)
+                           params={"input_token": tok, "access_token": app}, timeout=30).json().get("data", {})
+          exp = d.get("expires_at", 0)
+          if not exp:
+              print("有効期限: 無期限"); sys.exit(0)
+          when = datetime.datetime.fromtimestamp(exp, datetime.timezone.utc)
+          left = (when - datetime.datetime.now(datetime.timezone.utc)).days
+          print(f"有効期限: {when:%Y-%m-%d}（残り {left} 日）")
+          if left < 14:
+              print("❌ 自動延長が止まっているようです。refresh-token workflow のログを確認してください。")
+              sys.exit(1)
           PY

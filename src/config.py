@@ -26,6 +26,31 @@ def load_dotenv() -> None:
         key, value = key.strip(), value.strip().strip('"').strip("'")
         if key and value and key not in os.environ:
             os.environ[key] = value
+    _load_rotating_token()
+
+
+TOKEN_FILE = ROOT / "data" / "ig_token.enc"
+
+
+def _load_rotating_token() -> None:
+    """data/ig_token.enc（毎週自動延長される暗号化トークン）があれば、それを優先して使う。
+
+    GitHub Actions の refresh-token workflow がトークンを延長するたびにこのファイルを
+    書き換える。復号できなければ IG_ACCESS_TOKEN（Secrets / .env）をそのまま使う。
+    """
+    if not (TOKEN_FILE.exists() and os.environ.get("TOKEN_KEY")):
+        return
+    import subprocess
+    try:
+        out = subprocess.run(
+            ["openssl", "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-iter", "200000", "-a", "-A",
+             "-pass", "env:TOKEN_KEY", "-in", str(TOKEN_FILE)],
+            capture_output=True, text=True, check=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return
+    token = out.stdout.strip()
+    if token:
+        os.environ["IG_ACCESS_TOKEN"] = token
 
 
 def require_env(name: str) -> str:
