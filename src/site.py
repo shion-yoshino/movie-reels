@@ -119,6 +119,35 @@ def _top5(e: dict, cfg: dict) -> str:
 </article>"""
 
 
+def _archive(entries: list[dict], cfg: dict) -> str:
+    """自動投稿より前に紹介した作品（product_links.csv）のうち、まだ載っていないもの。"""
+    shown = set()
+    for e in entries:
+        for m in ([e["movie"]] if e["kind"] == "single" else e["items"]):
+            shown.add(affiliate.normalize(m.title))
+    rows = []
+    for p in affiliate.products():
+        if affiliate.normalize(p["title"]) in shown:
+            continue
+        m = Movie(title=p["title"].strip())
+        fmt = (p.get("format") or "").strip()
+        rows.append(f"""
+    <li data-q="{_search_text(m.title)}">
+      <div class="item">
+        <h3>{html.escape(m.title)}</h3>
+        {f'<div class="meta">{html.escape(fmt)}</div>' if fmt else ''}
+        {_buttons(m, cfg, compact=True)}
+      </div>
+    </li>""")
+    if not rows:
+        return ""
+    return f"""
+<article class="card archive" style="--accent:#d9c08a;--c1:#2a2620;--c2:#141317" data-q="これまで">
+  <div class="head"><span class="tag">これまでに紹介した作品</span></div>
+  <ol>{''.join(rows)}</ol>
+</article>"""
+
+
 CSS = """
 :root{--bg:#0d0d10;--fg:#f2f2f4;--sub:#a9a9b3;--line:#26262d}
 *{box-sizing:border-box}
@@ -152,8 +181,9 @@ h3{font-size:19px;line-height:1.35;margin:0 0 2px}
 .btn.rakuten{background:#ff5a5a;color:#fff}
 .btns.compact{gap:6px;margin-top:10px}
 .btns.compact .btn{min-width:0;flex:1 1 0;padding:8px 6px;font-size:12.5px;border-radius:10px;white-space:nowrap}
-.top5 ol{list-style:none;padding:0;margin:10px 0 0}
-.top5 li{display:flex;gap:12px;padding:14px 0;border-top:1px solid rgba(255,255,255,.08)}
+.top5 ol,.archive ol{list-style:none;padding:0;margin:10px 0 0}
+.top5 li,.archive li{display:flex;gap:12px;padding:14px 0;border-top:1px solid rgba(255,255,255,.08)}
+.archive h3{font-size:17px}
 .rank{font-size:30px;font-weight:900;color:var(--accent);min-width:28px;line-height:1.1}
 .item{flex:1;min-width:0}
 .empty{color:var(--sub);text-align:center;padding:40px 0}
@@ -163,7 +193,8 @@ footer{margin-top:28px;color:var(--sub);font-size:12px;text-align:center;line-he
 JS = """
 const box=document.getElementById('q');
 box&&box.addEventListener('input',()=>{const v=box.value.trim().toLowerCase();
-document.querySelectorAll('.card').forEach(c=>{c.style.display=!v||c.dataset.q.includes(v)?'':'none'})});
+document.querySelectorAll('.card:not(.archive)').forEach(c=>{c.style.display=!v||c.dataset.q.includes(v)?'':'none'});
+document.querySelectorAll('.archive li').forEach(li=>{li.style.display=!v||li.dataset.q.includes(v)?'':'none'})});
 """
 
 
@@ -172,6 +203,7 @@ def build(cfg: dict) -> Path:
     a = cfg.get("affiliate") or {}
     handle = (cfg.get("brand", {}).get("handle") or "").lstrip("@")
     cards = "".join(_single(e, cfg) if e["kind"] == "single" else _top5(e, cfg) for e in entries)
+    cards += _archive(entries, cfg)
     if not cards:
         cards = '<div class="empty">まだ投稿がありません</div>'
 
