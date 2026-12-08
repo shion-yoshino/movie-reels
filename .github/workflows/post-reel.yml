@@ -111,6 +111,16 @@ jobs:
           --video-url "${{ steps.host.outputs.url }}"
           --cover-url "${{ steps.host.outputs.cover }}"
 
+      # YouTube 側で失敗しても Instagram の投稿・キューの記録は止めない
+      - name: YouTube ショートにも投稿
+        if: ${{ inputs.dry_run != true && steps.build.outputs.skip != 'true' && success() }}
+        continue-on-error: true
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python -m src.main youtube-upload
+
       - name: リンクページを更新
         if: ${{ inputs.dry_run != true && steps.build.outputs.skip != 'true' && success() }}
         run: python -m src.main site

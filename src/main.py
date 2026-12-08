@@ -88,9 +88,12 @@ def _build_weekday(cfg: dict, design: reels.Design) -> dict:
     print(f"■ 平日リール: 『{movie.title}』({movie.year or '年不明'})")
     scenes = reels.build_single(movie, design)
     text = caption_mod.single(movie, cfg)
+    from . import youtube
+    yt_title, yt_desc, yt_tags = youtube.metadata_single(movie, cfg)
     return {"mode": "weekday", "queue_index": index, "title": movie.title,
             "scenes": scenes, "cover": cover_mod.single(movie, design),
-            "caption": text, "slug": _slug(movie.title)}
+            "caption": text, "slug": _slug(movie.title),
+            "youtube": {"title": yt_title, "description": yt_desc, "tags": yt_tags}}
 
 
 def _build_saturday(cfg: dict, design: reels.Design) -> dict:
@@ -103,9 +106,12 @@ def _build_saturday(cfg: dict, design: reels.Design) -> dict:
         items.append(movie)
     scenes = reels.build_top5(theme, items, design)
     text = caption_mod.top5(theme, items, cfg)
+    from . import youtube
+    yt_title, yt_desc, yt_tags = youtube.metadata_top5(theme, items, cfg)
     return {"mode": "saturday", "batch": batch, "title": theme,
             "scenes": scenes, "cover": cover_mod.top5(theme, items, design),
-            "caption": text, "slug": _slug(f"top5-{batch}")}
+            "caption": text, "slug": _slug(f"top5-{batch}"),
+            "youtube": {"title": yt_title, "description": yt_desc, "tags": yt_tags}}
 
 
 def cmd_build(args: argparse.Namespace) -> int:
@@ -209,6 +215,30 @@ def cmd_publish(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_youtube_auth(args: argparse.Namespace) -> int:
+    from . import youtube
+    token = youtube.authorize_interactively()
+    env = ROOT / ".env"
+    lines = env.read_text(encoding="utf-8").splitlines() if env.exists() else []
+    lines = [l for l in lines if not l.startswith("YT_REFRESH_TOKEN=")] + [f"YT_REFRESH_TOKEN={token}"]
+    env.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print("✅ YouTube の承認が完了し、.env に保存しました")
+    return 0
+
+
+def cmd_youtube_upload(args: argparse.Namespace) -> int:
+    from . import youtube
+    if not youtube.enabled():
+        print("YouTube の認可情報が未設定のためスキップします")
+        return 0
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    meta = manifest.get("youtube") or {}
+    vid = youtube.upload(Path(manifest["video"]), meta["title"], meta["description"], meta.get("tags", []))
+    print(f"✅ YouTube ショートに投稿: https://youtube.com/shorts/{vid}")
+    _gh_output(youtube_id=vid)
+    return 0
+
+
 def cmd_stats(args: argparse.Namespace) -> int:
     from . import insights
     rows = insights.collect(load_config()) if args.collect else insights.load()
@@ -253,6 +283,11 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("site", help="プロフィール用のリンクページ(docs/index.html)を更新") \
         .set_defaults(func=cmd_site)
+
+    sub.add_parser("youtube-auth", help="YouTube への投稿を承認する（初回だけ）") \
+        .set_defaults(func=cmd_youtube_auth)
+    sub.add_parser("youtube-upload", help="直前に生成したリールを YouTube ショートにも投稿") \
+        .set_defaults(func=cmd_youtube_upload)
 
     p = sub.add_parser("stats", help="投稿ごとの閲覧データを表示（--collect で取り直して保存）")
     p.add_argument("--collect", action="store_true")
