@@ -174,16 +174,22 @@ def cmd_preview(args: argparse.Namespace) -> int:
 
 
 def _record_post(manifest: dict, **fields) -> None:
-    """ブログ記事からリール/YouTube にリンクするため、投稿の記録とカバー画像を残す。"""
-    from . import posts
-    key, page_id = manifest.get("post_key"), manifest.get("page_id")
-    if not key:
-        return
-    cover = Path(manifest["video"]).with_suffix(".jpg")
-    if page_id and cover.exists() and "ig" in fields:
-        fields["img"] = posts.save_cover(cover, page_id)
-        fields["posted_at"] = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
-    posts.update(key, kind=manifest.get("mode"), page_id=page_id, **fields)
+    """ブログ記事からリール/YouTube にリンクするため、投稿の記録とカバー画像を残す。
+
+    ここで失敗しても投稿そのものとキューの記録は止めない（止めると二重投稿の原因になる）。
+    """
+    try:
+        from . import posts
+        key, page_id = manifest.get("post_key"), manifest.get("page_id")
+        if not key:
+            return
+        cover = Path(manifest["video"]).with_suffix(".jpg")
+        if page_id and cover.exists() and "ig" in fields:
+            fields["img"] = posts.save_cover(cover, page_id)
+            fields["posted_at"] = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+        posts.update(key, kind=manifest.get("mode"), page_id=page_id, **fields)
+    except Exception as e:  # noqa: BLE001
+        print(f"  ⚠ 投稿の記録に失敗しました（投稿自体は完了しています）: {e}")
 
 
 def cmd_publish(args: argparse.Namespace) -> int:
