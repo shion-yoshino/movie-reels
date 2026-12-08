@@ -93,6 +93,7 @@ def _build_weekday(cfg: dict, design: reels.Design) -> dict:
     return {"mode": "weekday", "queue_index": index, "title": movie.title,
             "scenes": scenes, "cover": cover_mod.single(movie, design),
             "caption": text, "slug": _slug(movie.title),
+            "post_key": movie.key, "page_id": movie.page_id,
             "mood_text": " ".join([movie.title, movie.hook, movie.comment, movie.extra]),
             "youtube": {"title": yt_title, "description": yt_desc, "tags": yt_tags}}
 
@@ -112,6 +113,7 @@ def _build_saturday(cfg: dict, design: reels.Design) -> dict:
     return {"mode": "saturday", "batch": batch, "title": theme,
             "scenes": scenes, "cover": cover_mod.top5(theme, items, design),
             "caption": text, "slug": _slug(f"top5-{batch}"),
+            "post_key": f"batch:{batch}", "page_id": movies_mod.batch_page_id(batch),
             "mood_text": " ".join([theme] + [m.comment for m in items]),
             "youtube": {"title": yt_title, "description": yt_desc, "tags": yt_tags}}
 
@@ -171,6 +173,19 @@ def cmd_preview(args: argparse.Namespace) -> int:
     return 0
 
 
+def _record_post(manifest: dict, **fields) -> None:
+    """ブログ記事からリール/YouTube にリンクするため、投稿の記録とカバー画像を残す。"""
+    from . import posts
+    key, page_id = manifest.get("post_key"), manifest.get("page_id")
+    if not key:
+        return
+    cover = Path(manifest["video"]).with_suffix(".jpg")
+    if page_id and cover.exists() and "ig" in fields:
+        fields["img"] = posts.save_cover(cover, page_id)
+        fields["posted_at"] = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+    posts.update(key, kind=manifest.get("mode"), page_id=page_id, **fields)
+
+
 def cmd_publish(args: argparse.Namespace) -> int:
     cfg = load_config()
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
@@ -198,6 +213,7 @@ def cmd_publish(args: argparse.Namespace) -> int:
 
     media_id = publish_mod.publish_reel(url, text, cfg, cover_url=cover_url)
     link = publish_mod.permalink(media_id, cfg)
+    _record_post(manifest, ig=link, ig_id=media_id)
 
     if manifest["mode"] == "weekday":
         queue_mod.mark_weekday(manifest["queue_index"], media_id)
@@ -237,6 +253,7 @@ def cmd_youtube_upload(args: argparse.Namespace) -> int:
     meta = manifest.get("youtube") or {}
     vid = youtube.upload(Path(manifest["video"]), meta["title"], meta["description"], meta.get("tags", []))
     print(f"✅ YouTube ショートに投稿: https://youtube.com/shorts/{vid}")
+    _record_post(manifest, yt=vid)
     _gh_output(youtube_id=vid)
     return 0
 

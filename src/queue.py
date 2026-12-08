@@ -10,7 +10,8 @@ from .config import ROOT
 WEEKDAY_CSV = ROOT / "data" / "queue.csv"
 SATURDAY_CSV = ROOT / "data" / "saturday.csv"
 
-WEEKDAY_FIELDS = ["title", "year", "director", "hook", "comment", "extra", "posted_at", "post_id"]
+WEEKDAY_FIELDS = ["title", "year", "director", "hook", "comment", "extra", "review",
+                  "posted_at", "post_id"]
 SATURDAY_FIELDS = ["batch", "theme", "rank", "title", "year", "director", "comment",
                    "posted_at", "post_id"]
 

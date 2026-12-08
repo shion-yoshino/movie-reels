@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://shion-yoshino.github.io/movie-reels/sitemap.xml

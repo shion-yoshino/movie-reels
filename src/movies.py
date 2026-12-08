@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import hashlib
+import re
 from dataclasses import dataclass
 
 
@@ -16,6 +18,7 @@ class Movie:
     hook: str = ""
     comment: str = ""
     extra: str = ""
+    review: str = ""   # ブログ記事用の少し長めの紹介文（任意）
 
     @property
     def meta_line(self) -> str:
@@ -26,6 +29,16 @@ class Movie:
     def key(self) -> str:
         """配色を決めるためのキー。同じ作品なら常に同じ色になる。"""
         return f"{self.title}|{self.year}"
+
+    @property
+    def page_id(self) -> str:
+        """ブログ記事のファイル名。日本語タイトルでも URL が崩れないよう ASCII にする。"""
+        return f"{self.year or 'na'}-{hashlib.md5(self.key.encode('utf-8')).hexdigest()[:8]}"
+
+
+def batch_page_id(batch: str) -> str:
+    slug = re.sub(r"[^0-9A-Za-z-]+", "-", batch).strip("-")
+    return f"list-{slug or hashlib.md5(batch.encode('utf-8')).hexdigest()[:8]}"
 
 
 def _clean(value: str | None) -> str:
@@ -43,4 +56,5 @@ def from_row(row: dict) -> Movie:
         hook=_clean(row.get("hook")),
         comment=_clean(row.get("comment")),
         extra=_clean(row.get("extra")),
+        review=_clean(row.get("review")),
     )
