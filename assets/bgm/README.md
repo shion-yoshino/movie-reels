@@ -1,40 +1,31 @@
 # BGM
 
-ここに置いた音源が動画に焼き込まれます。複数置くと日替わりで自動的に切り替わります。
-対応形式: `.mp3` `.m4a` `.wav` `.aac` `.ogg`
+ここにある音源が動画に焼き込まれます。複数あると日替わりで切り替わります。
 
-## ⚠️ 音源選びの条件
+## 今使っている曲（Pixabay Content License・帰属表示不要・商用可）
 
-このフォルダの中身は **public リポジトリにコミットされます**（GitHub Actions 側でも
-必要なため）。したがって、**「動画での利用」だけでなく「ファイルの再配布」まで
-許諾されている音源**を選んでください。
+すべて Pixabay で「コンテンツID登録済み」の表示が**無い**曲だけを選んでいます
+（登録済みの曲は YouTube で著作権の申し立てを受けることがあるため）。
 
-| 入手先 | 再配布 | 備考 |
-|---|---|---|
-| **Pixabay Music** | ✅ 可 | Pixabay Content License。おすすめ |
-| **CC0 / パブリックドメイン** | ✅ 可 | freesound.org の CC0 タグなど |
-| YouTube オーディオ ライブラリ | ⚠️ 要確認 | 動画での使用は可だが再配布は許諾外のことが多い |
-| Artlist / Epidemic Sound | ❌ 不可 | 再配布は明確に禁止 |
+| ファイル | 曲名 | 作者 | 元ページ |
+|---|---|---|---|
+| emotional-piano.mp3.enc | 190923 - sad scene piano music / cinematic | WELC0MEИ0 | https://pixabay.com/music/-143431/ |
+| warm-strings.mp3.enc | 0521_1 - Morning Evening Piano & Strings Music Cinematic | WELC0MEИ0 | https://pixabay.com/music/-144638/ |
+| suspense.mp3.enc | Sole Observer V3 | UNCUT_GRAIN_STUDIO | Pixabay |
+| inspiring.mp3.enc | Inspiring Piano Cinematic Trailer | Kulakovka | Pixabay |
 
-再配布不可の音源を使いたい場合は、そのファイルを `.gitignore` に個別に追加し、
-ローカル生成（`python -m src.main build`）＋手動アップロードで運用してください。
+冒頭の無音を詰め、60秒に切り、ラウドネスを -16 LUFS にそろえてあります。
 
-## 同梱の placeholder-ambient.mp3 について
+## なぜ暗号化しているか
 
-`placeholder-ambient.mp3` は ffmpeg の正弦波から**この場で合成した自作音源**です。
-著作権上の制約はありませんが、あくまで動作確認用の仮素材です。
-本番では上記の入手先から好みの曲に差し替えてください（差し替え時はこのファイルを削除）。
+Pixabay の規約では、音源を**動画に使うのは自由**ですが、**音源ファイル単体での再配布は禁止**です。
+このリポジトリは公開なので、`TOKEN_KEY` で暗号化した `.mp3.enc` だけをコミットし、
+GitHub Actions の中で復号してから使っています（復号した `.mp3` は `.gitignore` 済み）。
 
-音量は自動で 30% に下げ、頭 1.2 秒フェードイン・終わり 1.6 秒フェードアウトします。
-1 曲がリールより短い場合はループします。
+## 曲を足す・差し替える
 
-**ファイルを置かない場合は無音トラックで書き出します**（投稿はできますが、リールでは
-Instagram 内の音源を後付けできないため、BGM を入れることを強く推奨します）。
+1. 好きな曲（**コンテンツID登録済みでないもの**）の mp3 をこのフォルダに置く
+2. Claude に「BGM を追加して」と頼む（音量の調整と暗号化をします）
 
-## 入手先の例
-- YouTube オーディオ ライブラリ（`https://studio.youtube.com` → オーディオ ライブラリ）
-- Pixabay Music
-- DOVA-SYNDROME（規約を確認のうえ利用）
-
-> 注意: Instagram の「人気の音源」は API 経由の投稿には付けられません。
-> 音源を後から付けたい場合は、生成した mp4 を手動でアップロードしてください。
+`placeholder-ambient.mp3` は ffmpeg で合成した自作の仮音源です。
+本物の曲が1曲でもあれば使われません。

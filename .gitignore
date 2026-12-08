@@ -4,6 +4,8 @@ cache/
 README.html
 __pycache__/
 *.pyc
-# BGM とフォントは GitHub Actions 側でも必要なのでコミットする。
-# ただし public リポジトリなので、再配布が許諾されている音源のみ置くこと
-# （詳細は assets/bgm/README.md）。
+# BGM: Pixabay の音源は「ファイル単体での再配布」が規約で禁止されているので、
+# TOKEN_KEY で暗号化した .mp3.enc だけをコミットし、復号した .mp3 は無視する。
+# 自作の placeholder-ambient.mp3 だけは平文のまま置く。
+assets/bgm/*.mp3
+!assets/bgm/placeholder-ambient.mp3

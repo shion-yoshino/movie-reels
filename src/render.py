@@ -299,6 +299,9 @@ def pick_bgm(root: Path) -> Path | None:
         return None
     tracks = sorted(p for p in folder.iterdir()
                     if p.suffix.lower() in {".mp3", ".m4a", ".wav", ".aac", ".ogg"})
+    # 本物の曲がそろっていれば、合成した仮の音源（placeholder-*）は使わない
+    real = [p for p in tracks if not p.name.startswith("placeholder")]
+    tracks = real or tracks
     if not tracks:
         return None
     return tracks[datetime.date.today().toordinal() % len(tracks)]

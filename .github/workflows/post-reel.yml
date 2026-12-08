@@ -74,6 +74,14 @@ jobs:
           sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk
           pip install -r requirements.txt
 
+      - name: BGM を復号
+        run: |
+          for f in assets/bgm/*.mp3.enc; do
+            [ -e "$f" ] || continue
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:TOKEN_KEY -in "$f" -out "${f%.enc}"
+          done
+          ls -1 assets/bgm/
+
       - name: 環境チェック
         run: python -m src.main check
 
