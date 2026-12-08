@@ -209,6 +209,13 @@ def cmd_publish(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_stats(args: argparse.Namespace) -> int:
+    from . import insights
+    rows = insights.collect(load_config()) if args.collect else insights.load()
+    print(insights.summary(rows, limit=args.limit))
+    return 0
+
+
 def cmd_site(args: argparse.Namespace) -> int:
     from . import site as site_mod
     out = site_mod.build(load_config())
@@ -246,6 +253,11 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("site", help="プロフィール用のリンクページ(docs/index.html)を更新") \
         .set_defaults(func=cmd_site)
+
+    p = sub.add_parser("stats", help="投稿ごとの閲覧データを表示（--collect で取り直して保存）")
+    p.add_argument("--collect", action="store_true")
+    p.add_argument("--limit", type=int, default=15)
+    p.set_defaults(func=cmd_stats)
 
     args = parser.parse_args(argv)
     return args.func(args)

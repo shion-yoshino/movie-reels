@@ -58,11 +58,21 @@ jobs:
 
           printf '%s' "$NEW" | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -a -A -pass env:TOKEN_KEY -out data/ig_token.enc
 
-      - name: 暗号化トークンをコミット
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 閲覧データを集める（暗号化して保存）
+        continue-on-error: true
+        run: |
+          pip install -q requests
+          python -m src.main stats --collect --limit 10
+
+      - name: 暗号化トークンと閲覧データをコミット
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/ig_token.enc
+          git add data/ig_token.enc data/insights.csv.enc
           if git diff --cached --quiet; then echo "変更なし"; exit 0; fi
           git commit -m "chore(token): Instagram トークンを自動延長"
           for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
