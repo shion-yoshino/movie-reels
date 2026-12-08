@@ -93,6 +93,7 @@ def _build_weekday(cfg: dict, design: reels.Design) -> dict:
     return {"mode": "weekday", "queue_index": index, "title": movie.title,
             "scenes": scenes, "cover": cover_mod.single(movie, design),
             "caption": text, "slug": _slug(movie.title),
+            "mood_text": " ".join([movie.title, movie.hook, movie.comment, movie.extra]),
             "youtube": {"title": yt_title, "description": yt_desc, "tags": yt_tags}}
 
 
@@ -111,6 +112,7 @@ def _build_saturday(cfg: dict, design: reels.Design) -> dict:
     return {"mode": "saturday", "batch": batch, "title": theme,
             "scenes": scenes, "cover": cover_mod.top5(theme, items, design),
             "caption": text, "slug": _slug(f"top5-{batch}"),
+            "mood_text": " ".join([theme] + [m.comment for m in items]),
             "youtube": {"title": yt_title, "description": yt_desc, "tags": yt_tags}}
 
 
@@ -126,7 +128,7 @@ def cmd_build(args: argparse.Namespace) -> int:
     OUT.mkdir(exist_ok=True)
     name = f"{_stamp()}-{plan['mode']}-{plan['slug']}.mp4"
     video = OUT / name
-    bgm = R.pick_bgm(ROOT)
+    bgm = R.pick_bgm(ROOT, plan.get("mood_text", ""))
     print(f"  BGM: {bgm.name if bgm else '（なし・無音トラック）'}")
     R.encode(plan["scenes"], video, cfg, bgm=bgm)
 
@@ -162,7 +164,7 @@ def cmd_preview(args: argparse.Namespace) -> int:
     scenes = reels.build_single(movie, design)
     OUT.mkdir(exist_ok=True)
     video = OUT / f"preview-{_slug(movie.title)}.mp4"
-    R.encode(scenes, video, cfg, bgm=R.pick_bgm(ROOT))
+    R.encode(scenes, video, cfg, bgm=R.pick_bgm(ROOT, " ".join([movie.title, movie.hook, movie.comment, movie.extra])))
     video.with_suffix(".txt").write_text(caption_mod.single(movie, cfg), encoding="utf-8")
     cover_mod.single(movie, design).save(video.with_suffix(".jpg"), "JPEG", quality=92)
     print(f"✅ 生成: {video}（カバー画像 .jpg も出力）")

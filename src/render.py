@@ -291,8 +291,20 @@ def encode(scenes: Sequence[Scene], out_path: Path, cfg: dict, bgm: Path | None 
     return out_path
 
 
-def pick_bgm(root: Path) -> Path | None:
-    """assets/bgm/ から 1 曲選ぶ（日替わりで循環）。"""
+# 紹介文に出てくる言葉から曲の雰囲気を選ぶ（上から順に判定）。
+# ファイル名がこのキーを含む曲が使われる（例: suspense.mp3）。
+BGM_MOODS: list[tuple[str, tuple[str, ...]]] = [
+    ("suspense", ("サスペンス", "伏線", "怖", "恐", "殺", "犯人", "謎", "衝撃", "ひっくり返", "裏返",
+                  "スリル", "息が", "息をつけ", "緊張", "狂気", "ホラー", "騙", "トリック", "消えて")),
+    ("emotional", ("泣", "涙", "切な", "別れ", "孤独", "亡き", "痛", "沁", "失", "最後に選んだ")),
+    ("warm", ("恋", "愛", "優し", "温", "家族", "クリスマス", "ラブ", "笑顔", "かわいい")),
+    ("inspiring", ("前向き", "勇気", "元気", "背中", "一歩", "人生", "夢", "希望", "スカッと", "熱く",
+                   "かっこいい", "冒険", "ワクワク", "高揚")),
+]
+
+
+def pick_bgm(root: Path, text: str = "") -> Path | None:
+    """assets/bgm/ から1曲選ぶ。紹介文の雰囲気に合う曲を優先し、無ければ日替わり。"""
     import datetime
     folder = root / "assets" / "bgm"
     if not folder.is_dir():
@@ -304,4 +316,11 @@ def pick_bgm(root: Path) -> Path | None:
     tracks = real or tracks
     if not tracks:
         return None
-    return tracks[datetime.date.today().toordinal() % len(tracks)]
+    for mood, words in BGM_MOODS:
+        if any(w in text for w in words):
+            match = [p for p in tracks if mood in p.stem]
+            if match:
+                return match[datetime.date.today().toordinal() % len(match)]
+    # 判定できないときは、サスペンス以外から日替わりで（明るすぎず暗すぎない曲に寄せる）
+    calm = [p for p in tracks if "suspense" not in p.stem] or tracks
+    return calm[datetime.date.today().toordinal() % len(calm)]
