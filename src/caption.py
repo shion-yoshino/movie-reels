@@ -1,5 +1,10 @@
 """投稿キャプションの組み立て。本文はすべて CSV に書いたあなた自身の文章。
 
+フィードでは最初の1〜2行しか表示されないので、1行目に掴みの一言を置き、
+作品名はその次に出す（このアカウントが以前から使っていた書き方）。
+Instagram の検索はキャプションの言葉も拾うので、作品名・年・監督も本文に入れる。
+コメントは表示を伸ばす大きな要素なので、答えやすい質問で締める。
+
 アフィリエイトが有効なとき（config.json の affiliate に ID があるとき）は、
 景品表示法のステマ規制に対応するため冒頭に PR 表記を付け、
 リンク集（プロフィールのリンク先）への案内を入れる。
@@ -31,34 +36,38 @@ def _link_line(cfg: dict) -> list[str]:
     return [line] if line else []
 
 
+def _cap(cfg: dict, key: str, default: str) -> str:
+    return (cfg.get("caption") or {}).get(key, default)
+
+
 def single(movie: Movie, cfg: dict) -> str:
-    lines = [f"{_pr(cfg)}🎬『{movie.title}』"]
+    title_line = f"🎬『{movie.title}』"
     if movie.meta_line:
-        lines.append(movie.meta_line.replace("　/　", "　"))
-    lines.append("")
-    if movie.hook:
-        lines += [movie.hook, ""]
-    if movie.comment:
+        title_line += f"（{movie.meta_line.replace('　/　', '／')}）"
+
+    lines = [f"{_pr(cfg)}{movie.hook or movie.comment or movie.title}", "", title_line, ""]
+    if movie.comment and movie.comment != movie.hook:
         lines += [movie.comment, ""]
     if movie.extra:
-        lines += [movie.extra, ""]
+        lines += [f"👉 {movie.extra}", ""]
+    lines += [_cap(cfg, "question_single", "観たことある？感想をコメントで教えてください🎬"), ""]
     lines += _link_line(cfg)
-    lines += ["観た人は感想をコメントで教えて！", "保存して観たいリストに📌", "",
+    lines += [_cap(cfg, "save_line", "保存しておくと、観たくなったときにすぐ見返せます📌"), "",
               _tags(cfg, "hashtags")]
     return _clip("\n".join(lines))
 
 
 def top5(theme: str, items: list[Movie], cfg: dict) -> str:
-    lines = [f"{_pr(cfg)}🎬 {theme}", ""]
+    lines = [f"{_pr(cfg)}{theme}", ""]
     for i, movie in enumerate(items, start=1):
         head = f"{i}. 『{movie.title}』"
         if movie.year:
-            head += f"({movie.year})"
+            head += f"（{movie.year}）"
         lines.append(head)
         if movie.comment:
             lines.append(f"　 {movie.comment}")
-    lines.append("")
+    lines += ["", _cap(cfg, "question_top5", "あなたの1位はどれ？コメントで教えてください🎬"), ""]
     lines += _link_line(cfg)
-    lines += ["気になった作品はコメントで教えて！", "保存して週末のお供に📌", "",
+    lines += [_cap(cfg, "save_line", "保存しておくと、観たくなったときにすぐ見返せます📌"), "",
               _tags(cfg, "hashtags_saturday")]
     return _clip("\n".join(lines))

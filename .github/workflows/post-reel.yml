@@ -3,8 +3,14 @@ name: post-reel
 on:
   schedule:
     # cron は UTC。JST = UTC+9。
-    - cron: "0 10 * * 1,3,5"   # 月・水・金 19:00 JST → 1本紹介
-    - cron: "0 11 * * 6"       # 土 20:00 JST      → 5選
+    # GitHub の定期実行は混雑すると数時間遅れることがあり、特に「ちょうど0分」は混みやすい。
+    # 0分を避け、30分おきに予備を2回入れる。投稿済みなら予備はスキップする（二重投稿しない）。
+    - cron: "47 9 * * 1,3,5"    # 月・水・金 18:47 JST → 1本紹介
+    - cron: "17 10 * * 1,3,5"   #           19:17 JST（予備）
+    - cron: "47 10 * * 1,3,5"   #           19:47 JST（予備）
+    - cron: "47 10 * * 6"       # 土 19:47 JST → 5選
+    - cron: "17 11 * * 6"       #    20:17 JST（予備）
+    - cron: "47 11 * * 6"       #    20:47 JST（予備）
   workflow_dispatch:
     inputs:
       mode:
@@ -34,15 +40,22 @@ jobs:
       GH_TOKEN: ${{ github.token }}
 
     steps:
+      # 予備の実行が前の実行の投稿済み記録を見られるよう、起動時点の最新を取得する
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: 投稿モードを決定
         id: mode
         run: |
           INPUT="${{ inputs.mode }}"
+          SCHEDULE="${{ github.event.schedule }}"
           if [ -n "$INPUT" ] && [ "$INPUT" != "auto" ]; then
             MODE="$INPUT"
-          elif [ "$(date -u +%u)" = "6" ]; then
+          elif [ -n "$SCHEDULE" ]; then
+            # 実行が遅れて日付をまたいでも、どの予定で起動したかでモードを決める
+            case "$SCHEDULE" in *"* * 6") MODE="saturday" ;; *) MODE="weekday" ;; esac
+          elif [ "$(TZ=Asia/Tokyo date +%u)" = "6" ]; then
             MODE="saturday"
           else
             MODE="weekday"
@@ -66,11 +79,13 @@ jobs:
 
       - name: リールを生成
         id: build
-        run: python -m src.main build --mode "${{ steps.mode.outputs.mode }}"
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then SKIP="--skip-if-posted-today"; else SKIP=""; fi
+          python -m src.main build --mode "${{ steps.mode.outputs.mode }}" $SKIP
 
       - name: 動画を Release にアップロードして公開URLを作る
         id: host
-        if: ${{ inputs.dry_run != true }}
+        if: ${{ inputs.dry_run != true && steps.build.outputs.skip != 'true' }}
         run: |
           TAG="reel-$(date -u +%Y%m%d-%H%M%S)"
           gh release create "$TAG" \
@@ -90,18 +105,18 @@ jobs:
 
       - name: Instagram に投稿
         id: publish
-        if: ${{ inputs.dry_run != true }}
+        if: ${{ inputs.dry_run != true && steps.build.outputs.skip != 'true' }}
         run: >-
           python -m src.main publish
           --video-url "${{ steps.host.outputs.url }}"
           --cover-url "${{ steps.host.outputs.cover }}"
 
       - name: リンクページを更新
-        if: ${{ inputs.dry_run != true && success() }}
+        if: ${{ inputs.dry_run != true && steps.build.outputs.skip != 'true' && success() }}
         run: python -m src.main site
 
       - name: キューの消化状況とリンクページをコミット
-        if: ${{ inputs.dry_run != true && success() }}
+        if: ${{ inputs.dry_run != true && steps.build.outputs.skip != 'true' && success() }}
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -126,7 +141,7 @@ jobs:
           if-no-files-found: warn
 
       - name: 古い Release を掃除（直近10件を残す）
-        if: ${{ inputs.dry_run != true && success() }}
+        if: ${{ inputs.dry_run != true && steps.build.outputs.skip != 'true' && success() }}
         continue-on-error: true
         run: |
           gh release list --limit 200 --json tagName,createdAt \

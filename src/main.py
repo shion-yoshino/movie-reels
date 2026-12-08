@@ -109,6 +109,10 @@ def _build_saturday(cfg: dict, design: reels.Design) -> dict:
 
 
 def cmd_build(args: argparse.Namespace) -> int:
+    if getattr(args, "skip_if_posted_today", False) and queue_mod.posted_today(args.mode):
+        print(f"■ 今日の{args.mode}投稿は済んでいるのでスキップします（予備の定期実行）")
+        _gh_output(skip="true")
+        return 0
     cfg = load_config()
     design = reels.Design(cfg)
     plan = _build_weekday(cfg, design) if args.mode == "weekday" else _build_saturday(cfg, design)
@@ -221,6 +225,8 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("build", help="キューの先頭からリールを生成")
     p.add_argument("--mode", choices=["weekday", "saturday"], required=True)
+    p.add_argument("--skip-if-posted-today", dest="skip_if_posted_today", action="store_true",
+                   help="日本時間の今日すでに投稿済みなら何もしない")
     p.set_defaults(func=cmd_build)
 
     p = sub.add_parser("preview", help="キューを使わず1本だけ試作")

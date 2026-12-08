@@ -21,39 +21,35 @@
     "regular_index": 0
   },
   "weekday": {
-    "hook_sec": 3.0,
-    "title_sec": 5.5,
-    "comment_sec": 6.0,
-    "extra_sec": 4.2,
-    "outro_sec": 3.0
+    "hook_sec": 2.6,
+    "title_sec": 4.6,
+    "comment_sec": 5.2,
+    "extra_sec": 3.6,
+    "outro_sec": 2.4
   },
   "saturday": {
-    "intro_sec": 3.5,
-    "item_sec": 5.6,
-    "outro_sec": 3.0
+    "intro_sec": 2.6,
+    "item_sec": 4.8,
+    "outro_sec": 2.4
   },
   "caption": {
     "hashtags": [
-      "#映画",
-      "#映画好きな人と繋がりたい",
       "#映画紹介",
-      "#映画好き",
       "#おすすめ映画",
-      "#シネマ",
-      "#映画レビュー",
-      "#週末映画",
-      "#映画部"
+      "#洋画",
+      "#名作映画",
+      "#映画好きな人と繋がりたい"
     ],
     "hashtags_saturday": [
       "#映画5選",
-      "#映画まとめ",
       "#おすすめ映画",
-      "#映画好きな人と繋がりたい",
-      "#映画紹介",
-      "#映画",
-      "#週末は映画",
-      "#映画部"
-    ]
+      "#洋画",
+      "#名作映画",
+      "#映画好きな人と繋がりたい"
+    ],
+    "question_single": "観たことある？感想をコメントで教えてください🎬",
+    "question_top5": "あなたの1位はどれ？コメントで教えてください🎬",
+    "save_line": "保存しておくと、観たくなったときにすぐ見返せます📌"
   },
   "affiliate": {
     "amazon_tag": "shionmovie09-22",
@@ -63,9 +59,11 @@
     "caption_link_line": "📎 配信・購入リンクはプロフィールのリンクから"
   },
   "publish": {
-    "graph_version": "v21.0",
+    "graph_version": "v24.0",
     "share_to_feed": true,
     "poll_interval_sec": 6,
-    "poll_timeout_sec": 420
+    "poll_timeout_sec": 420,
+    "trial_reels": true,
+    "trial_graduation": "SS_PERFORMANCE"
   }
 }

@@ -39,6 +39,25 @@ def _unposted(row: dict) -> bool:
     return not (row.get("posted_at") or "").strip()
 
 
+JST = datetime.timezone(datetime.timedelta(hours=9))
+
+
+def posted_today(mode: str) -> bool:
+    """日本時間の今日、そのモードの投稿がもう済んでいるか（予備の定期実行で二重投稿しないため）。"""
+    path, fields = (WEEKDAY_CSV, WEEKDAY_FIELDS) if mode == "weekday" else (SATURDAY_CSV, SATURDAY_FIELDS)
+    today = datetime.datetime.now(JST).date()
+    for row in _read(path, fields):
+        stamp = (row.get("posted_at") or "").strip()
+        if not stamp:
+            continue
+        try:
+            if datetime.datetime.fromisoformat(stamp).astimezone(JST).date() == today:
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 # --- 平日 ----------------------------------------------------------------
 
 def next_weekday() -> tuple[int, dict]:

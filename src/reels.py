@@ -55,15 +55,18 @@ def build_single(movie: Movie, d: Design) -> list[R.Scene]:
     # 1) フック
     hook = movie.hook or movie.comment or "この1本、観たことある？"
     overlay, draw = d.layer()
-    y = TOP_SAFE + 90
-    R.draw_pill(draw, d.brand["series_label"], d.font("bold", 40), (MARGIN, y),
+    # 掴みの一言を画面中央に大きく。スマホで流し見しても一瞬で読める大きさにする
+    font, lines = fit_font(hook, d.bold, d.content_width, 760, start_size=132,
+                           min_size=64, line_gap=1.26, max_lines=5)
+    block = len(lines) * int(font.size * 1.26)
+    y = max(TOP_SAFE + 150, 860 - block // 2)
+    R.draw_pill(draw, d.brand["series_label"], d.font("bold", 42), (MARGIN, y - 120),
                 bg=(*pal.accent, 255), fg=(14, 14, 18, 255))
-    y += 150
-    font, lines = fit_font(hook, d.bold, d.content_width, 700, start_size=104,
-                           min_size=56, max_lines=5)
-    y = R.draw_lines(draw, lines, font, (MARGIN, y), line_gap=1.30)
+    y = R.draw_lines(draw, lines, font, (MARGIN, y), line_gap=1.26, shadow_offset=5)
+    # 最初のコマから文字を出す。リールは冒頭1〜2秒で見続けるかが決まり、
+    # フェードイン中の「背景だけ」のコマはスワイプされる原因になる
     scenes.append(_scene(movie.key + "#hook", sec["hook_sec"], overlay, d, pal,
-                         zoom=(1.12, 1.0)))
+                         zoom=(1.12, 1.0), in_dur=0.0))
 
     # 2) タイトルカード（この作品の「顔」。文字そのものを主役にする）
     deco, dd = d.layer()
@@ -137,7 +140,8 @@ def build_top5(theme: str, items: list[Movie], d: Design) -> list[R.Scene]:
     y += 44
     R.draw_lines(draw, [f"{len(items)}選　最後まで観てね →"], d.font("regular", 44),
                  (MARGIN, y), fill=(*pal.accent, 255))
-    scenes.append(_scene(theme + "#intro", sec["intro_sec"], overlay, d, pal, zoom=(1.14, 1.0)))
+    scenes.append(_scene(theme + "#intro", sec["intro_sec"], overlay, d, pal, zoom=(1.14, 1.0),
+                         in_dur=0.0))
 
     # 各作品（順位を巨大な数字で見せる）
     for i, movie in enumerate(items, start=1):

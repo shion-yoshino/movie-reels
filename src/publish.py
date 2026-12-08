@@ -1,6 +1,7 @@
 """Instagram Graph API（Content Publishing API）でリールを投稿する。"""
 from __future__ import annotations
 
+import json
 import os
 import time
 
@@ -82,7 +83,23 @@ def publish_reel(video_url: str, caption: str, cfg: dict, cover_url: str | None 
     if cover_url:
         payload["cover_url"] = cover_url
 
-    r = requests.post(f"{base}/{user_id}/media", data=payload, timeout=TIMEOUT)
+    # トライアルリール: フォロワー以外に先に表示し、反応が良ければ自動でフォロワーにも公開する。
+    # フォロワー数の要件（error_subcode 2207081）を満たすまでは通常のリールとして投稿する。
+    if pub.get("trial_reels"):
+        trial = dict(payload, trial_params=json.dumps(
+            {"graduation_strategy": pub.get("trial_graduation", "SS_PERFORMANCE")}))
+        r = requests.post(f"{base}/{user_id}/media", data=trial, timeout=TIMEOUT)
+        if r.ok:
+            print("  トライアルリールとして作成（フォロワー以外に先に表示）")
+        else:
+            sub = (r.json().get("error") or {}).get("error_subcode") if r.headers.get(
+                "content-type", "").startswith("application/json") else None
+            if sub != 2207081:
+                _raise(r)
+            print("  トライアルリールの条件（フォロワー数）未達のため、通常のリールで投稿")
+            r = requests.post(f"{base}/{user_id}/media", data=payload, timeout=TIMEOUT)
+    else:
+        r = requests.post(f"{base}/{user_id}/media", data=payload, timeout=TIMEOUT)
     if not r.ok:
         _raise(r)
     container = r.json()["id"]
