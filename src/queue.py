@@ -43,6 +43,18 @@ def _unposted(row: dict) -> bool:
 JST = datetime.timezone(datetime.timedelta(hours=9))
 
 
+POSTING_DAYS = {"weekday": {0, 2, 4}, "saturday": {5}}  # 月水金 / 土（日本時間）
+
+
+def is_posting_day(mode: str) -> bool:
+    """日本時間の今日が、そのモードの投稿日か。
+
+    GitHub の定期実行は半日以上遅れることがあり、水曜の分が木曜の朝に動くと
+    「木曜はまだ投稿していない」と判断して次の作品を出してしまう。投稿日以外は動かさない。
+    """
+    return datetime.datetime.now(JST).weekday() in POSTING_DAYS[mode]
+
+
 def posted_today(mode: str) -> bool:
     """日本時間の今日、そのモードの投稿がもう済んでいるか（予備の定期実行で二重投稿しないため）。"""
     path, fields = (WEEKDAY_CSV, WEEKDAY_FIELDS) if mode == "weekday" else (SATURDAY_CSV, SATURDAY_FIELDS)

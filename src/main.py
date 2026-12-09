@@ -119,10 +119,15 @@ def _build_saturday(cfg: dict, design: reels.Design) -> dict:
 
 
 def cmd_build(args: argparse.Namespace) -> int:
-    if getattr(args, "skip_if_posted_today", False) and queue_mod.posted_today(args.mode):
-        print(f"■ 今日の{args.mode}投稿は済んでいるのでスキップします（予備の定期実行）")
-        _gh_output(skip="true")
-        return 0
+    if getattr(args, "skip_if_posted_today", False):
+        if not queue_mod.is_posting_day(args.mode):
+            print(f"■ 日本時間の今日は{args.mode}の投稿日ではないのでスキップします（遅れて動いた定期実行）")
+            _gh_output(skip="true")
+            return 0
+        if queue_mod.posted_today(args.mode):
+            print(f"■ 今日の{args.mode}投稿は済んでいるのでスキップします（予備の定期実行）")
+            _gh_output(skip="true")
+            return 0
     cfg = load_config()
     design = reels.Design(cfg)
     plan = _build_weekday(cfg, design) if args.mode == "weekday" else _build_saturday(cfg, design)
