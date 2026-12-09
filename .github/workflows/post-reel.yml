@@ -2,6 +2,8 @@ name: post-reel
 
 on:
   schedule:
+    # 本来の起動役は Google Apps Script（毎回19時に workflow_dispatch を scheduled=true で呼ぶ。
+    # GitHub の定期実行は5〜14時間遅れたり実行されなかったりするため）。以下の cron は予備。
     # cron は UTC。JST = UTC+9。
     # GitHub の定期実行は混雑すると数時間遅れることがあり、特に「ちょうど0分」は混みやすい。
     # 0分を避け、30分おきに予備を2回入れる。投稿済みなら予備はスキップする（二重投稿しない）。
@@ -20,6 +22,10 @@ on:
         default: auto
       dry_run:
         description: 生成だけして投稿しない
+        type: boolean
+        default: false
+      scheduled:
+        description: 定期実行として扱う（投稿日以外・今日すでに投稿済みならスキップ）。Google Apps Script からの毎回の起動で使う
         type: boolean
         default: false
 
@@ -88,7 +94,7 @@ jobs:
       - name: リールを生成
         id: build
         run: |
-          if [ "${{ github.event_name }}" = "schedule" ]; then SKIP="--skip-if-posted-today"; else SKIP=""; fi
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.scheduled }}" = "true" ]; then SKIP="--skip-if-posted-today"; else SKIP=""; fi
           python -m src.main build --mode "${{ steps.mode.outputs.mode }}" $SKIP
 
       - name: 動画を Release にアップロードして公開URLを作る
