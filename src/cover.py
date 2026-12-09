@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from PIL import Image, ImageDraw
 
-from . import backdrop
+from . import backdrop, poster
 from . import render as R
 from .movies import Movie
 from .reels import MARGIN, Design
@@ -42,45 +42,46 @@ def _rule(draw: ImageDraw.ImageDraw, d: Design, y: int, pal: backdrop.Palette, w
                            fill=(*pal.accent, 230))
 
 
-def single(movie: Movie, d: Design) -> Image.Image:
-    W, H = d.size
-    pal = backdrop.palette_for(movie.key)
-    img = _base(d, movie.key + "#cover", pal).convert("RGBA")
-
-    deco, dd = d.layer()
-    if movie.year:
-        yf = d.font("bold", 470)
-        dd.text(((W - yf.getlength(movie.year)) / 2, 640), movie.year, font=yf,
-                fill=(*pal.accent, 38))
-    img.alpha_composite(deco)
-
+def poster_layer(movie: Movie, d: Design, pal: backdrop.Palette, label: str | None,
+                 with_hook: bool = True) -> Image.Image:
+    """ミニマルポスター（モチーフの円＋作品名）の前景。表紙と動画のタイトル画面で共用する。"""
     layer, draw = d.layer()
-    _center_pill(draw, d, d.brand["series_label"], GRID_TOP + 40, pal)
+    if label:
+        _center_pill(draw, d, label, GRID_TOP + 20, pal, size=44)
 
-    # 作品名を最大限大きく。一覧の小さいタイルでも読めることを最優先にする
+    # モチーフの円。周りに時計の文字盤のような目盛りを付けてポスターらしくする
+    cy, dia = 770, 540
+    poster.orbit_ticks(draw, (d.size[0] // 2, cy), dia // 2 + 22, pal)
+    poster.place_center(layer, movie.motif, dia, pal, cy)
+    draw = ImageDraw.Draw(layer)
+
+    # 作品名を大きく。一覧の小さいタイルでも読めることを最優先にする
     # 行末の「・」「、」は禁則でぶら下がるので、その分だけ幅に余裕を残す
-    tfont, tlines = fit_font(movie.title, d.bold, d.content_width - 90, 600, start_size=160,
-                             min_size=76, line_gap=1.18, max_lines=3)
-    block = len(tlines) * int(tfont.size * 1.18)
-    y = 930 - block // 2
-    _rule(draw, d, y - 60, pal)
+    y = cy + dia // 2 + 92
+    tfont, tlines = fit_font(movie.title, d.bold, d.content_width - 90, 300, start_size=132,
+                             min_size=64, line_gap=1.16, max_lines=3)
     y = R.draw_lines(draw, tlines, tfont, (MARGIN, y), align="center",
-                     box_width=d.content_width, line_gap=1.18, shadow_offset=5)
-    y += 30
+                     box_width=d.content_width, line_gap=1.16, shadow_offset=5)
+    y += 18
     if movie.meta_line:
-        y = R.draw_lines(draw, [movie.meta_line], d.font("regular", 46), (MARGIN, y),
-                         align="center", box_width=d.content_width, fill=(*pal.sub, 240))
-    _rule(draw, d, y + 40, pal)
+        y = R.draw_lines(draw, [movie.meta_line], d.font("regular", 42), (MARGIN, y),
+                         align="center", box_width=d.content_width, fill=(*pal.sub, 235))
 
     # 掴みの一言（一覧の範囲内に収まる場合だけ）
-    if movie.hook:
+    if with_hook and movie.hook and GRID_BOTTOM - (y + 50) >= 46:
+        _rule(draw, d, y + 26, pal, width=110)
         hfont, hlines = fit_font(movie.hook, d.bold, d.content_width - 40,
-                                 GRID_BOTTOM - (y + 110), start_size=50, min_size=36,
-                                 line_gap=1.34, max_lines=2)
-        R.draw_lines(draw, hlines, hfont, (MARGIN + 20, y + 110), align="center",
-                     box_width=d.content_width - 40, line_gap=1.34, fill=(*pal.accent, 255))
+                                 GRID_BOTTOM - (y + 60), start_size=46, min_size=34,
+                                 line_gap=1.30, max_lines=2)
+        R.draw_lines(draw, hlines, hfont, (MARGIN + 20, y + 60), align="center",
+                     box_width=d.content_width - 40, line_gap=1.30, fill=(*pal.accent, 255))
+    return layer
 
-    img.alpha_composite(layer)
+
+def single(movie: Movie, d: Design) -> Image.Image:
+    pal = backdrop.palette_for(movie.key)
+    img = _base(d, movie.key + "#cover", pal).convert("RGBA")
+    img.alpha_composite(poster_layer(movie, d, pal, d.brand["series_label"]))
     return img.convert("RGB")
 
 
@@ -103,10 +104,16 @@ def top5(theme: str, items: list[Movie], d: Design) -> Image.Image:
     n = max(1, len(items))
     row = min(150, (GRID_BOTTOM - y) // n)
     num_font = d.font("bold", int(row * 0.62))
-    name_w = d.content_width - 110
+    dia = int(row * 0.74)
+    name_x = MARGIN + 70 + dia + 28
+    name_w = d.size[0] - MARGIN - name_x
     for i, movie in enumerate(items, start=1):
-        draw.text((MARGIN + 10, y + (row - num_font.size) / 2 - 6), str(i), font=num_font,
+        draw.text((MARGIN, y + (row - num_font.size) / 2 - 6), str(i), font=num_font,
                   fill=(*pal.accent, 255))
+        med = poster.medallion(movie.motif, dia, backdrop.palette_for(movie.key))
+        layer.alpha_composite(med, (MARGIN + 70 - (med.width - dia) // 2,
+                                    int(y + row / 2 - med.height / 2)))
+        draw = ImageDraw.Draw(layer)
         # まず1行に収まる大きさを探し、どうしても無理な長い題名だけ2行にする
         nfont, nlines = fit_font(movie.title, d.bold, name_w, row - 10,
                                  start_size=int(row * 0.46), min_size=30, line_gap=1.15,
@@ -116,7 +123,7 @@ def top5(theme: str, items: list[Movie], d: Design) -> Image.Image:
                                      start_size=int(row * 0.40), min_size=26, line_gap=1.15,
                                      max_lines=2)
         block = len(nlines) * int(nfont.size * 1.15)
-        R.draw_lines(draw, nlines, nfont, (MARGIN + 110, y + (row - block) / 2), line_gap=1.15)
+        R.draw_lines(draw, nlines, nfont, (name_x, y + (row - block) / 2), line_gap=1.15)
         y += row
 
     img.alpha_composite(layer)

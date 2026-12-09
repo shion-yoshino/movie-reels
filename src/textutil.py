@@ -53,6 +53,19 @@ def _tokens(text: str) -> list[str]:
     return out
 
 
+_SOFT_BREAK = set("・、。，．！？!? 　")
+
+
+def _soft_cut(line: str) -> int | None:
+    """行内で改行してよい最後の位置（区切り文字の直後）。行末がすでに区切りなら None。"""
+    if not line or line[-1] in _SOFT_BREAK:
+        return None
+    for i in range(len(line) - 1, 0, -1):
+        if line[i - 1] in _SOFT_BREAK:
+            return i
+    return None
+
+
 def wrap(text: str, font: ImageFont.FreeTypeFont, max_width: int,
          max_lines: int | None = None, ellipsis: str = "…") -> list[str]:
     """max_width(px) に収まるよう折り返す。max_lines を超える分は省略記号で打ち切る。"""
@@ -73,6 +86,13 @@ def wrap(text: str, font: ImageFont.FreeTypeFont, max_width: int,
                 if current and current[-1] in _NO_LINE_END:
                     lines.append(current[:-1])
                     current = current[-1] + token
+                    continue
+                # 語の途中で切れないよう、行内の最後の区切り（・、。空白など）で改行する
+                # （「キャッチ・ミー・イ／フ・ユー」→「キャッチ・ミー・／イフ・ユー」）
+                cut = _soft_cut(current)
+                if cut and font.getlength(current[:cut]) >= max_width * 0.45:
+                    lines.append(current[:cut].rstrip())
+                    current = current[cut:].lstrip() + token
                     continue
                 lines.append(current)
                 current = token

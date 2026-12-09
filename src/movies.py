@@ -19,6 +19,7 @@ class Movie:
     comment: str = ""
     extra: str = ""
     review: str = ""   # ブログ記事用の少し長めの紹介文（任意）
+    motif: str = ""    # ポスターに描く作品の象徴（絵文字1文字。例：🥁）
 
     @property
     def meta_line(self) -> str:
@@ -57,4 +58,5 @@ def from_row(row: dict) -> Movie:
         comment=_clean(row.get("comment")),
         extra=_clean(row.get("extra")),
         review=_clean(row.get("review")),
+        motif=_clean(row.get("motif")),
     )

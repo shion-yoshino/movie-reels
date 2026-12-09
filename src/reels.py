@@ -1,12 +1,12 @@
-"""リール本体の構成。タイポグラフィと手続き生成の背景だけで作る。
+"""リール本体の構成。タイポグラフィ・手続き生成の背景・オリジナルのモチーフ（poster.py）で作る。
 
-外部の画像素材（ポスター・スチル・予告編）は一切使わない。
+外部の画像素材（公式ポスター・ジャケット・スチル・予告編）は一切使わない。
 """
 from __future__ import annotations
 
 from PIL import Image, ImageDraw
 
-from . import backdrop
+from . import backdrop, poster
 from . import render as R
 from .backdrop import Palette
 from .config import resolve_fonts
@@ -68,28 +68,11 @@ def build_single(movie: Movie, d: Design) -> list[R.Scene]:
     scenes.append(_scene(movie.key + "#hook", sec["hook_sec"], overlay, d, pal,
                          zoom=(1.12, 1.0), in_dur=0.0))
 
-    # 2) タイトルカード（この作品の「顔」。文字そのものを主役にする）
-    deco, dd = d.layer()
-    if movie.year:
-        yf = d.font("bold", 460)
-        yw = yf.getlength(movie.year)
-        dd.text(((d.size[0] - yw) / 2, 560), movie.year, font=yf, fill=(*pal.accent, 34))
-
-    overlay, draw = d.layer()
-    tfont, tlines = fit_font(movie.title, d.bold, d.content_width, 620, start_size=132,
-                             min_size=56, max_lines=4)
-    block_h = len(tlines) * int(tfont.size * 1.22)
-    y = 760 - block_h // 2
-    _rule(draw, y - 56, d, pal, width=140)
-    y = R.draw_lines(draw, tlines, tfont, (MARGIN, y), align="center",
-                     box_width=d.content_width, line_gap=1.22)
-    y += 34
-    if movie.meta_line:
-        y = R.draw_lines(draw, [movie.meta_line], d.font("regular", 40), (MARGIN, y),
-                         align="center", box_width=d.content_width, fill=(*pal.sub, 235))
-    _rule(draw, y + 46, d, pal, width=140)
+    # 2) タイトルカード（この作品の「顔」。表紙と同じミニマルポスター）
+    from .cover import poster_layer  # cover は reels を import しているので遅延 import
+    overlay = poster_layer(movie, d, pal, label=None, with_hook=False)
     scenes.append(_scene(movie.key + "#title", sec["title_sec"], overlay, d, pal,
-                         zoom=(1.0, 1.09), deco=deco))
+                         zoom=(1.0, 1.09)))
 
     # 3) ひとこと
     if movie.comment:
@@ -147,20 +130,17 @@ def build_top5(theme: str, items: list[Movie], d: Design) -> list[R.Scene]:
     for i, movie in enumerate(items, start=1):
         item_pal = backdrop.palette_for(movie.key)
 
-        deco, dd = d.layer()
-        nf = d.font("bold", 620)
-        nw = nf.getlength(str(i))
-        dd.text(((d.size[0] - nw) / 2, 430), str(i), font=nf, fill=(*item_pal.accent, 40))
-
         overlay, draw = d.layer()
         y = TOP_SAFE + 70
         R.draw_pill(draw, f"第{i}位", d.font("bold", 46), (MARGIN, y),
                     bg=(*item_pal.accent, 255), fg=(14, 14, 18, 255))
 
-        tfont, tlines = fit_font(movie.title, d.bold, d.content_width, 470, start_size=112,
-                                 min_size=52, max_lines=4)
-        block_h = len(tlines) * int(tfont.size * 1.22)
-        y = 830 - block_h // 2
+        # 作品のモチーフ（ミニマルポスターの円）
+        y = poster.place_center(overlay, movie.motif, 400, item_pal, 640) + 70
+        draw = ImageDraw.Draw(overlay)
+
+        tfont, tlines = fit_font(movie.title, d.bold, d.content_width, 300, start_size=104,
+                                 min_size=52, max_lines=3)
         y = R.draw_lines(draw, tlines, tfont, (MARGIN, y), align="center",
                          box_width=d.content_width, line_gap=1.22)
         y += 26
@@ -177,7 +157,7 @@ def build_top5(theme: str, items: list[Movie], d: Design) -> list[R.Scene]:
                          box_width=d.content_width - 40, line_gap=1.38)
 
         scenes.append(_scene(movie.key + f"#rank{i}", sec["item_sec"], overlay, d, item_pal,
-                             zoom=(1.0, 1.10), deco=deco))
+                             zoom=(1.0, 1.10)))
 
     scenes.append(_outro(d, sec["outro_sec"], pal, theme + "#outro"))
     return scenes
