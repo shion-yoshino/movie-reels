@@ -53,18 +53,19 @@ def build_single(movie: Movie, d: Design) -> list[R.Scene]:
     scenes: list[R.Scene] = []
 
     # 1) フック
+    # 最初のコマから「作品のモチーフ」と「掴みの一言」を同時に出す。リールは冒頭1〜2秒で
+    # 見続けるかが決まり、文字だけ・背景だけのコマはスワイプされやすい（平均視聴2.5秒だった）
     hook = movie.hook or movie.comment or "この1本、観たことある？"
     overlay, draw = d.layer()
-    # 掴みの一言を画面中央に大きく。スマホで流し見しても一瞬で読める大きさにする
-    font, lines = fit_font(hook, d.bold, d.content_width, 760, start_size=132,
-                           min_size=64, line_gap=1.26, max_lines=5)
-    block = len(lines) * int(font.size * 1.26)
-    y = max(TOP_SAFE + 150, 860 - block // 2)
-    R.draw_pill(draw, d.brand["series_label"], d.font("bold", 42), (MARGIN, y - 120),
-                bg=(*pal.accent, 255), fg=(14, 14, 18, 255))
-    y = R.draw_lines(draw, lines, font, (MARGIN, y), line_gap=1.26, shadow_offset=5)
-    # 最初のコマから文字を出す。リールは冒頭1〜2秒で見続けるかが決まり、
-    # フェードイン中の「背景だけ」のコマはスワイプされる原因になる
+    med_bottom = poster.place_center(overlay, movie.motif, 300, pal, TOP_SAFE + 300)
+    draw = ImageDraw.Draw(overlay)
+    top = med_bottom + 90
+    font, lines = fit_font(hook, d.bold, d.content_width, BOTTOM_SAFE - top - 40, start_size=128,
+                           min_size=64, line_gap=1.24, max_lines=4)
+    block = len(lines) * int(font.size * 1.24)
+    y = top + max(0, (BOTTOM_SAFE - top - block) // 3)
+    R.draw_lines(draw, lines, font, (MARGIN, y), align="center", box_width=d.content_width,
+                 line_gap=1.24, shadow_offset=5)
     scenes.append(_scene(movie.key + "#hook", sec["hook_sec"], overlay, d, pal,
                          zoom=(1.12, 1.0), in_dur=0.0))
 
@@ -87,8 +88,8 @@ def build_single(movie: Movie, d: Design) -> list[R.Scene]:
         scenes.append(_scene(movie.key + "#comment", sec["comment_sec"], overlay, d, pal,
                              zoom=(1.10, 1.0)))
 
-    # 4) もう一言（任意）
-    if movie.extra:
+    # 4) もう一言（任意。尺を短くするため既定ではキャプションだけに載せる）
+    if movie.extra and sec.get("include_extra", False):
         overlay, draw = d.layer()
         y = 660
         R.draw_pill(draw, "こんな人に", d.font("bold", 44), (MARGIN, y),

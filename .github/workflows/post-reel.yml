@@ -2,17 +2,17 @@ name: post-reel
 
 on:
   schedule:
-    # 本来の起動役は Google Apps Script（毎回19時に workflow_dispatch を scheduled=true で呼ぶ。
+    # 本来の起動役は Google Apps Script（毎回20時半に workflow_dispatch を scheduled=true で呼ぶ。
     # GitHub の定期実行は5〜14時間遅れたり実行されなかったりするため）。以下の cron は予備。
     # cron は UTC。JST = UTC+9。
     # GitHub の定期実行は混雑すると数時間遅れることがあり、特に「ちょうど0分」は混みやすい。
     # 0分を避け、30分おきに予備を2回入れる。投稿済みなら予備はスキップする（二重投稿しない）。
-    - cron: "47 9 * * 1,3,5"    # 月・水・金 18:47 JST → 1本紹介
-    - cron: "17 10 * * 1,3,5"   #           19:17 JST（予備）
-    - cron: "47 10 * * 1,3,5"   #           19:47 JST（予備）
-    - cron: "47 10 * * 6"       # 土 19:47 JST → 5選
-    - cron: "17 11 * * 6"       #    20:17 JST（予備）
-    - cron: "47 11 * * 6"       #    20:47 JST（予備）
+    - cron: "47 11 * * 1,3,5"   # 月・水・金 20:47 JST → 1本紹介（予備）
+    - cron: "17 12 * * 1,3,5"   #           21:17 JST（予備）
+    - cron: "47 12 * * 1,3,5"   #           21:47 JST（予備）
+    - cron: "47 11 * * 6"       # 土 20:47 JST → 5選（予備）
+    - cron: "17 12 * * 6"       #    21:17 JST（予備）
+    - cron: "47 12 * * 6"       #    21:47 JST（予備）
   workflow_dispatch:
     inputs:
       mode:

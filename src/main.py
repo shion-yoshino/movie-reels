@@ -192,6 +192,8 @@ def _record_post(manifest: dict, **fields) -> None:
         if page_id and cover.exists() and "ig" in fields:
             fields["img"] = posts.save_cover(cover, page_id)
             fields["posted_at"] = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+            # どの動画の型で出したか（インサイトで改善前後を比べるため）
+            fields["format"] = load_config().get("experiment", {}).get("format", "")
         posts.update(key, kind=manifest.get("mode"), page_id=page_id, **fields)
     except Exception as e:  # noqa: BLE001
         print(f"  ⚠ 投稿の記録に失敗しました（投稿自体は完了しています）: {e}")

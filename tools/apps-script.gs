@@ -2,7 +2,7 @@
  * 投稿の起動役（Google Apps Script に置いているものの控え）。
  *
  * GitHub の定期実行（cron）は5〜14時間遅れたり実行されなかったりするため、
- * Apps Script の時間主導トリガーで毎回19時ごろに post-reel ワークフローを起動する。
+ * Apps Script の時間主導トリガーで毎回20時半ごろに post-reel ワークフローを起動する。
  * scheduled=true を渡すので、投稿日以外・今日すでに投稿済みなら GitHub 側で何もしない。
  *
  * 鍵: スクリプト プロパティ GH_TOKEN（GitHub の fine-grained token
@@ -35,10 +35,10 @@ function setup() {
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
   [ScriptApp.WeekDay.MONDAY, ScriptApp.WeekDay.WEDNESDAY, ScriptApp.WeekDay.FRIDAY].forEach(function (d) {
     ScriptApp.newTrigger('postWeekday').timeBased().onWeekDay(d)
-      .atHour(19).nearMinute(0).inTimezone('Asia/Tokyo').create();
+      .atHour(20).nearMinute(30).inTimezone('Asia/Tokyo').create();
   });
   ScriptApp.newTrigger('postSaturday').timeBased().onWeekDay(ScriptApp.WeekDay.SATURDAY)
-    .atHour(19).nearMinute(0).inTimezone('Asia/Tokyo').create();
+    .atHour(20).nearMinute(30).inTimezone('Asia/Tokyo').create();
   checkToken();
   console.log('トリガーを設定しました: ' + ScriptApp.getProjectTriggers().length + ' 件');
 }

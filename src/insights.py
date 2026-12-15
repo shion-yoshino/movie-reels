@@ -96,4 +96,33 @@ def summary(rows: list[dict], limit: int = 15) -> str:
                      f"{r.get('first_line', '')[:28]}")
     if rows:
         lines.append(f"\nフォロワー: {rows[0].get('followers')}（{rows[0].get('collected_at')} 時点）")
+        lines.append("\n" + compare(rows))
     return "\n".join(lines)
+
+
+def _group_of(row: dict, formats: dict[str, str]) -> str:
+    fmt = formats.get(row.get("permalink", ""))
+    if fmt:
+        return fmt
+    if (row.get("posted_at") or "") < "2026-12-01":
+        return "手動投稿（〜2026/7）"
+    return "自動 v1（〜12/14）"
+
+
+def compare(rows: list[dict]) -> str:
+    """動画の型ごとの平均（改善の前後比較）。型は data/posts.json の format。"""
+    from . import posts
+    formats = {v.get("ig", ""): v.get("format", "") for v in posts.load().values() if v.get("ig")}
+    groups: dict[str, list[dict]] = {}
+    for r in rows:
+        groups.setdefault(_group_of(r, formats), []).append(r)
+
+    def avg(rs, key, scale=1.0):
+        vals = [float(r.get(key) or 0) / scale for r in rs]
+        return sum(vals) / len(vals) if vals else 0.0
+
+    out = [f"{'型':<22}{'本数':>4}{'平均再生':>8}{'平均リーチ':>8}{'平均いいね':>8}{'平均視聴秒':>8}"]
+    for name, rs in groups.items():
+        out.append(f"{name:<22}{len(rs):>4}{avg(rs, 'views'):>8.1f}{avg(rs, 'reach'):>8.1f}"
+                   f"{avg(rs, 'likes'):>8.1f}{avg(rs, 'ig_reels_avg_watch_time', 1000):>8.1f}")
+    return "\n".join(out)
