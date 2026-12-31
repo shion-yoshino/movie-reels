@@ -57,7 +57,8 @@ def metadata_single(movie: Movie, cfg: dict) -> tuple[str, str, list[str]]:
 
 
 def metadata_top5(theme: str, items: list[Movie], cfg: dict) -> tuple[str, str, list[str]]:
-    title = _clip(f"{theme}【5選】 #shorts", 100)
+    n = len(items)
+    title = _clip(f"{theme}【{n}選】 #shorts", 100)
     lines = [f"🎬 {theme}", ""]
     for i, m in enumerate(items, start=1):
         lines.append(f"{i}. 『{m.title}』" + (f"（{m.year}）" if m.year else ""))
@@ -68,7 +69,7 @@ def metadata_top5(theme: str, items: list[Movie], cfg: dict) -> tuple[str, str, 
     if affiliate.enabled(cfg) and site:
         lines += [f"▼ 紹介した作品の配信・購入リンク", site, ""]
     lines += _footer(cfg)
-    tags = ["映画", "映画5選", "おすすめ映画", "洋画", "名作映画"]
+    tags = ["映画", f"映画{n}選", "おすすめ映画", "洋画", "名作映画"]
     return title, _clip("\n".join(lines), 4900), tags
 
 

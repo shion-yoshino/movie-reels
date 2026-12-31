@@ -65,6 +65,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     print("font(reg)   :", fonts["regular"][0])
     print("平日キュー残 :", queue_mod.weekday_remaining(), "件")
     print("土曜キュー残 :", queue_mod.saturday_remaining(), "バッチ")
+    print("水曜3選の残 :", queue_mod.saturday_remaining(queue_mod.WEDNESDAY_CSV), "バッチ")
 
     bgm = R.pick_bgm(ROOT)
     print("BGM         :", bgm.name if bgm else "なし（無音トラックになります）")
@@ -98,21 +99,37 @@ def _build_weekday(cfg: dict, design: reels.Design) -> dict:
             "youtube": {"title": yt_title, "description": yt_desc, "tags": yt_tags}}
 
 
-def _build_saturday(cfg: dict, design: reels.Design) -> dict:
-    batch, theme, rows = queue_mod.next_saturday()
-    print(f"■ 土曜5選: {theme} (batch={batch})")
+LIST_SLOTS = {
+    # mode: (キュー, 表示ラベルの config キー, ハッシュタグの config キー, 既定のテーマ)
+    "saturday": (queue_mod.SATURDAY_CSV, "series_label_sat", "hashtags_saturday", "今週の5選"),
+    "wednesday": (queue_mod.WEDNESDAY_CSV, "series_label_wed", "hashtags_wednesday", "水曜の3選"),
+}
+
+
+def _wednesday_list_ready(cfg: dict) -> bool:
+    """水曜で、3選のキューに未投稿の分があるか（無ければ通常の1本紹介にする）。"""
+    if not cfg.get("experiment", {}).get("wednesday_lists") or not queue_mod.is_wednesday():
+        return False
+    return queue_mod.saturday_remaining(queue_mod.WEDNESDAY_CSV) > 0
+
+
+def _build_saturday(cfg: dict, design: reels.Design, mode: str = "saturday") -> dict:
+    path, label_key, tags_key, default_theme = LIST_SLOTS[mode]
+    label = cfg["brand"].get(label_key)
+    batch, theme, rows = queue_mod.next_saturday(path, default_theme)
+    print(f"■ {label}: {theme} (batch={batch})")
     items = []
     for row in rows:
         movie = movies_mod.from_row(row)
         print(f"   {row.get('rank')}位 『{movie.title}』({movie.year or '年不明'})")
         items.append(movie)
-    scenes = reels.build_top5(theme, items, design)
-    text = caption_mod.top5(theme, items, cfg)
+    scenes = reels.build_top5(theme, items, design, label=label)
+    text = caption_mod.top5(theme, items, cfg, tags_key=tags_key)
     from . import youtube
     yt_title, yt_desc, yt_tags = youtube.metadata_top5(theme, items, cfg)
-    return {"mode": "saturday", "batch": batch, "title": theme,
-            "scenes": scenes, "cover": cover_mod.top5(theme, items, design),
-            "caption": text, "slug": _slug(f"top5-{batch}"),
+    return {"mode": mode, "batch": batch, "title": theme,
+            "scenes": scenes, "cover": cover_mod.top5(theme, items, design, label=label),
+            "caption": text, "slug": _slug(f"list-{batch}"),
             "post_key": f"batch:{batch}", "page_id": movies_mod.batch_page_id(batch),
             "mood_text": " ".join([theme] + [m.comment for m in items]),
             "youtube": {"title": yt_title, "description": yt_desc, "tags": yt_tags}}
@@ -130,7 +147,12 @@ def cmd_build(args: argparse.Namespace) -> int:
             return 0
     cfg = load_config()
     design = reels.Design(cfg)
-    plan = _build_weekday(cfg, design) if args.mode == "weekday" else _build_saturday(cfg, design)
+    if args.mode == "weekday" and _wednesday_list_ready(cfg):
+        args.mode = "wednesday"   # 水曜は平日の枠で3選を出す
+    if args.mode == "weekday":
+        plan = _build_weekday(cfg, design)
+    else:
+        plan = _build_saturday(cfg, design, args.mode)
 
     OUT.mkdir(exist_ok=True)
     name = f"{_stamp()}-{plan['mode']}-{plan['slug']}.mp4"
@@ -235,11 +257,12 @@ def cmd_publish(args: argparse.Namespace) -> int:
         if left <= 3:
             print("  ⚠ 平日キューが残りわずかです。data/queue.csv に追加してください。")
     else:
-        queue_mod.mark_saturday(manifest["batch"], media_id)
-        left = queue_mod.saturday_remaining()
-        print(f"  土曜キュー残り: {left} バッチ")
+        path = LIST_SLOTS[manifest["mode"]][0]
+        queue_mod.mark_saturday(manifest["batch"], media_id, path)
+        left = queue_mod.saturday_remaining(path)
+        print(f"  {path.name} の残り: {left} バッチ")
         if left <= 1:
-            print("  ⚠ 土曜キューが残りわずかです。data/saturday.csv に追加してください。")
+            print(f"  ⚠ リストのキューが残りわずかです。data/{path.name} に追加してください。")
 
     print(f"✅ 投稿完了: {link or media_id}")
     _gh_output(media_id=media_id, permalink=link or "")
@@ -293,7 +316,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("check", help="環境と各APIの疎通を確認").set_defaults(func=cmd_check)
 
     p = sub.add_parser("build", help="キューの先頭からリールを生成")
-    p.add_argument("--mode", choices=["weekday", "saturday"], required=True)
+    p.add_argument("--mode", choices=["weekday", "wednesday", "saturday"], required=True)
     p.add_argument("--skip-if-posted-today", dest="skip_if_posted_today", action="store_true",
                    help="日本時間の今日すでに投稿済みなら何もしない")
     p.set_defaults(func=cmd_build)

@@ -9,6 +9,7 @@ from .config import ROOT
 
 WEEKDAY_CSV = ROOT / "data" / "queue.csv"
 SATURDAY_CSV = ROOT / "data" / "saturday.csv"
+WEDNESDAY_CSV = ROOT / "data" / "wednesday.csv"   # 水曜の3選（2027-01〜）
 
 WEEKDAY_FIELDS = ["title", "year", "director", "hook", "comment", "extra", "review",
                   "motif", "posted_at", "post_id"]
@@ -43,7 +44,7 @@ def _unposted(row: dict) -> bool:
 JST = datetime.timezone(datetime.timedelta(hours=9))
 
 
-POSTING_DAYS = {"weekday": {0, 2, 4}, "saturday": {5}}  # 月水金 / 土（日本時間）
+POSTING_DAYS = {"weekday": {0, 2, 4}, "wednesday": {2}, "saturday": {5}}  # 月水金 / 土（日本時間）
 
 
 def is_posting_day(mode: str) -> bool:
@@ -57,9 +58,12 @@ def is_posting_day(mode: str) -> bool:
 
 def posted_today(mode: str) -> bool:
     """日本時間の今日、そのモードの投稿がもう済んでいるか（予備の定期実行で二重投稿しないため）。"""
-    path, fields = (WEEKDAY_CSV, WEEKDAY_FIELDS) if mode == "weekday" else (SATURDAY_CSV, SATURDAY_FIELDS)
+    # 水曜は平日の枠で3選を出すので、平日モードは queue.csv と wednesday.csv の両方を見る
+    paths = [(WEEKDAY_CSV, WEEKDAY_FIELDS), (WEDNESDAY_CSV, SATURDAY_FIELDS)] if mode in ("weekday", "wednesday") \
+        else [(SATURDAY_CSV, SATURDAY_FIELDS)]
     today = datetime.datetime.now(JST).date()
-    for row in _read(path, fields):
+    rows = [r for path, fields in paths if path.exists() for r in _read(path, fields)]
+    for row in rows:
         stamp = (row.get("posted_at") or "").strip()
         if not stamp:
             continue
@@ -96,9 +100,9 @@ def weekday_remaining() -> int:
 
 # --- 土曜 ----------------------------------------------------------------
 
-def next_saturday() -> tuple[str, str, list[dict]]:
+def next_saturday(path: Path = SATURDAY_CSV, default_theme: str = "今週の5選") -> tuple[str, str, list[dict]]:
     """未投稿の最初の batch を (batch, theme, rows) で返す。rows は rank 昇順。"""
-    rows = _read(SATURDAY_CSV, SATURDAY_FIELDS)
+    rows = _read(path, SATURDAY_FIELDS)
     order: list[str] = []
     groups: dict[str, list[dict]] = {}
     for row in rows:
@@ -115,23 +119,29 @@ def next_saturday() -> tuple[str, str, list[dict]]:
         if all(_unposted(r) for r in group):
             group.sort(key=lambda r: int(r.get("rank") or 0))
             theme = next((r.get("theme") or "").strip() for r in group if (r.get("theme") or "").strip())
-            return batch, theme or "今週の5選", group
+            return batch, theme or default_theme, group
     raise SystemExit(
-        "土曜キュー（data/saturday.csv）に未投稿の batch がありません。次の5選を追加してください。"
+        f"リストのキュー（{path.name}）に未投稿の batch がありません。次の分を追加してください。"
     )
 
 
-def mark_saturday(batch: str, post_id: str) -> None:
-    rows = _read(SATURDAY_CSV, SATURDAY_FIELDS)
+def mark_saturday(batch: str, post_id: str, path: Path = SATURDAY_CSV) -> None:
+    rows = _read(path, SATURDAY_FIELDS)
     stamp = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     for row in rows:
         if (row.get("batch") or "").strip() == batch:
             row["posted_at"] = stamp
             row["post_id"] = post_id
-    _write(SATURDAY_CSV, SATURDAY_FIELDS, rows)
+    _write(path, SATURDAY_FIELDS, rows)
 
 
-def saturday_remaining() -> int:
-    rows = _read(SATURDAY_CSV, SATURDAY_FIELDS)
+def saturday_remaining(path: Path = SATURDAY_CSV) -> int:
+    if not path.exists():
+        return 0
+    rows = _read(path, SATURDAY_FIELDS)
     batches = {(r.get("batch") or "").strip() for r in rows if _unposted(r) and (r.get("batch") or "").strip()}
     return len(batches)
+
+
+def is_wednesday() -> bool:
+    return datetime.datetime.now(JST).weekday() == 2

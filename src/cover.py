@@ -85,13 +85,13 @@ def single(movie: Movie, d: Design) -> Image.Image:
     return img.convert("RGB")
 
 
-def top5(theme: str, items: list[Movie], d: Design) -> Image.Image:
+def top5(theme: str, items: list[Movie], d: Design, label: str | None = None) -> Image.Image:
     W, H = d.size
     pal = backdrop.palette_for(theme)
     img = _base(d, theme + "#cover", pal).convert("RGBA")
 
     layer, draw = d.layer()
-    y = _center_pill(draw, d, d.brand["series_label_sat"], GRID_TOP + 30, pal)
+    y = _center_pill(draw, d, label or d.brand["series_label_sat"], GRID_TOP + 30, pal)
 
     tfont, tlines = fit_font(theme, d.bold, d.content_width, 380, start_size=128,
                              min_size=64, line_gap=1.20, max_lines=3)

@@ -116,7 +116,7 @@ def build_single(movie: Movie, d: Design) -> list[R.Scene]:
 
 # --- 土曜：5選 ------------------------------------------------------------
 
-def build_top5(theme: str, items: list[Movie], d: Design) -> list[R.Scene]:
+def build_top5(theme: str, items: list[Movie], d: Design, label: str | None = None) -> list[R.Scene]:
     sec = d.cfg["saturday"]
     pal = backdrop.palette_for(theme)
     scenes: list[R.Scene] = []
@@ -124,15 +124,25 @@ def build_top5(theme: str, items: list[Movie], d: Design) -> list[R.Scene]:
     # イントロ
     overlay, draw = d.layer()
     y = TOP_SAFE + 150
-    R.draw_pill(draw, d.brand["series_label_sat"], d.font("bold", 42), (MARGIN, y),
+    R.draw_pill(draw, label or d.brand["series_label_sat"], d.font("bold", 42), (MARGIN, y),
                 bg=(*pal.accent, 255), fg=(14, 14, 18, 255))
     y += 165
     tfont, tlines = fit_font(theme, d.bold, d.content_width, 560, start_size=116,
                              min_size=60, max_lines=4)
     y = R.draw_lines(draw, tlines, tfont, (MARGIN, y), line_gap=1.26)
     y += 44
-    R.draw_lines(draw, [f"{len(items)}選　最後まで観てね →"], d.font("regular", 44),
-                 (MARGIN, y), fill=(*pal.accent, 255))
+    y = R.draw_lines(draw, [f"{len(items)}選　最後まで観てね →"], d.font("regular", 44),
+                     (MARGIN, y), fill=(*pal.accent, 255))
+    # 最初のコマから絵があるように、紹介する作品のモチーフを並べる
+    n = max(1, len(items))
+    dia = min(170, (d.content_width - 24 * (n - 1)) // n)
+    row_w = n * dia + 24 * (n - 1)
+    cy = y + 90 + dia // 2
+    for i, movie in enumerate(items):
+        med = poster.medallion(movie.motif, dia, backdrop.palette_for(movie.key))
+        cx = MARGIN + (d.content_width - row_w) // 2 + i * (dia + 24) + dia // 2
+        overlay.alpha_composite(med, (cx - med.width // 2, cy - med.height // 2))
+    draw = ImageDraw.Draw(overlay)
     scenes.append(_scene(theme + "#intro", sec["intro_sec"], overlay, d, pal, zoom=(1.14, 1.0),
                          in_dur=0.0))
 

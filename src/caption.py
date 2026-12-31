@@ -60,7 +60,7 @@ def single(movie: Movie, cfg: dict) -> str:
     return _clip("\n".join(lines))
 
 
-def top5(theme: str, items: list[Movie], cfg: dict) -> str:
+def top5(theme: str, items: list[Movie], cfg: dict, tags_key: str = "hashtags_saturday") -> str:
     lines = [f"{_pr(cfg)}{theme}", ""]
     for i, movie in enumerate(items, start=1):
         head = f"{i}. 『{movie.title}』"
@@ -72,5 +72,5 @@ def top5(theme: str, items: list[Movie], cfg: dict) -> str:
     lines += ["", _cap(cfg, "question_top5", "あなたの1位はどれ？コメントで教えてください🎬"), ""]
     lines += _link_line(cfg)
     lines += [_cap(cfg, "save_line", "保存しておくと、観たくなったときにすぐ見返せます📌"), "",
-              _tags(cfg, "hashtags_saturday")]
+              _tags(cfg, tags_key)]
     return _clip("\n".join(lines))

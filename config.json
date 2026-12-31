@@ -12,7 +12,8 @@
     "series_label": "今日の1本",
     "series_label_sat": "今週の5選",
     "outro_title": "保存して\nあとで観る",
-    "outro_sub": "月・水・金 は1本紹介\n土曜は5選まとめ"
+    "outro_sub": "月・水・金 は1本紹介\n土曜は5選まとめ",
+    "series_label_wed": "水曜の3選"
   },
   "font": {
     "bold_path": null,
@@ -50,7 +51,14 @@
     ],
     "question_single": "観たことある？感想をコメントで教えてください🎬",
     "question_top5": "あなたの1位はどれ？コメントで教えてください🎬",
-    "save_line": "保存しておくと、観たくなったときにすぐ見返せます📌"
+    "save_line": "保存しておくと、観たくなったときにすぐ見返せます📌",
+    "hashtags_wednesday": [
+      "#映画3選",
+      "#おすすめ映画",
+      "#洋画",
+      "#名作映画",
+      "#映画好きな人と繋がりたい"
+    ]
   },
   "affiliate": {
     "amazon_tag": "shionmovie09-22",
@@ -68,6 +76,7 @@
     "trial_graduation": "SS_PERFORMANCE"
   },
   "experiment": {
-    "format": "v3-title-first"
+    "format": "v3-title-first",
+    "wednesday_lists": true
   }
 }

@@ -19,7 +19,7 @@ from pathlib import Path
 from . import affiliate, backdrop, posts
 from .config import ROOT
 from .movies import Movie, batch_page_id, from_row
-from .queue import SATURDAY_CSV, WEEKDAY_CSV
+from .queue import SATURDAY_CSV, WEDNESDAY_CSV, WEEKDAY_CSV
 
 DOCS = ROOT / "docs"
 JST = datetime.timezone(datetime.timedelta(hours=9))
@@ -44,7 +44,8 @@ def _entries() -> list[dict]:
                         "page_id": m.page_id, "url": f"m/{m.page_id}.html", "rec": rec.get(m.key, {})})
 
     batches: dict[str, dict] = {}
-    for r in _rows(SATURDAY_CSV):
+    list_rows = _rows(SATURDAY_CSV) + (_rows(WEDNESDAY_CSV) if WEDNESDAY_CSV.exists() else [])
+    for r in list_rows:
         b = batches.setdefault(r["batch"], {"kind": "top5", "posted_at": r["posted_at"], "theme": "",
                                             "items": [], "batch": r["batch"]})
         if (r.get("theme") or "").strip():
@@ -144,7 +145,7 @@ def _card_top5(x: dict, cfg: dict) -> str:
   data-q="{_q(x['theme'], *[m.title for m in x['items']])}">
   <a class="cardlink" href="{x['url']}">
     {f'<img class="thumb" src="{e(thumb)}" alt="{e(x["theme"])}" loading="lazy">' if thumb else ''}
-    <div class="head"><span class="tag">今週の5選</span><time>{_date(x['posted_at'])}</time></div>
+    <div class="head"><span class="tag">おすすめ{len(x['items'])}選</span><time>{_date(x['posted_at'])}</time></div>
     <h2>{e(x['theme'])}</h2>
     <ol class="mini">{names}</ol>
     <div class="more">記事を読む →</div>
@@ -235,7 +236,7 @@ def _article_top5(x: dict, entries: list[dict], cfg: dict) -> str:
     </div></li>""")
     rec = x["rec"]
     body = f"""
-  <div class="head"><span class="tag">今週の5選</span><time datetime="{_iso(x['posted_at'])}">{_date(x['posted_at'])}</time></div>
+  <div class="head"><span class="tag">おすすめ{len(x['items'])}選</span><time datetime="{_iso(x['posted_at'])}">{_date(x['posted_at'])}</time></div>
   <h1>{e(x['theme'])}</h1>
   <p class="lead">{e(x['theme'])}として、{len(x['items'])}本を選びました。気になる1本から観てみてください。</p>
   {f'<img class="hero" src="../{e(rec["img"])}" alt="{e(x["theme"])}">' if rec.get("img") else ''}
