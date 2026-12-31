@@ -45,7 +45,10 @@ def single(movie: Movie, cfg: dict) -> str:
     if movie.meta_line:
         title_line += f"（{movie.meta_line.replace('　/　', '／')}）"
 
-    lines = [f"{_pr(cfg)}{movie.hook or movie.comment or movie.title}", "", title_line, ""]
+    # 1行目に作品名を入れる（一覧で何の映画か分かる・Instagram 内の検索にも掛かる）
+    hook = movie.hook or movie.comment
+    first = f"{_pr(cfg)}『{movie.title}』{hook}" if hook else f"{_pr(cfg)}『{movie.title}』"
+    lines = [first, "", title_line, ""]
     if movie.comment and movie.comment != movie.hook:
         lines += [movie.comment, ""]
     if movie.extra:

@@ -53,19 +53,28 @@ def build_single(movie: Movie, d: Design) -> list[R.Scene]:
     scenes: list[R.Scene] = []
 
     # 1) フック
-    # 最初のコマから「作品のモチーフ」と「掴みの一言」を同時に出す。リールは冒頭1〜2秒で
-    # 見続けるかが決まり、文字だけ・背景だけのコマはスワイプされやすい（平均視聴2.5秒だった）
+    # 最初のコマに「モチーフ・作品名・掴みの一言」をまとめて出す。冒頭2〜3秒で離脱されていて
+    # （平均視聴2.9秒）、何の映画か分からないうちにスワイプされていたため、作品名を先に見せる
     hook = movie.hook or movie.comment or "この1本、観たことある？"
     overlay, draw = d.layer()
-    med_bottom = poster.place_center(overlay, movie.motif, 300, pal, TOP_SAFE + 300)
+    y = poster.place_center(overlay, movie.motif, 230, pal, TOP_SAFE + 210) + 60
     draw = ImageDraw.Draw(overlay)
-    top = med_bottom + 90
-    font, lines = fit_font(hook, d.bold, d.content_width, BOTTOM_SAFE - top - 40, start_size=128,
-                           min_size=64, line_gap=1.24, max_lines=4)
-    block = len(lines) * int(font.size * 1.24)
-    y = top + max(0, (BOTTOM_SAFE - top - block) // 3)
+    # 作品名はなるべく1行（無理なら2行）で大きく
+    for max_lines, min_size in ((1, 84), (2, 64), (3, 56)):
+        tfont, tlines = fit_font(movie.title, d.bold, d.content_width, 330, start_size=120,
+                                 min_size=min_size, line_gap=1.14, max_lines=max_lines)
+        if R.sanitize(movie.title).replace(" ", "") == "".join(tlines).replace(" ", ""):
+            break
+    y = R.draw_lines(draw, tlines, tfont, (MARGIN, y), align="center", box_width=d.content_width,
+                     line_gap=1.14, fill=(*pal.accent, 255), shadow_offset=5)
+    if movie.year:
+        y = R.draw_lines(draw, [movie.year], d.font("regular", 40), (MARGIN, y + 6), align="center",
+                         box_width=d.content_width, fill=(*pal.sub, 230))
+    y += 70
+    font, lines = fit_font(hook, d.bold, d.content_width, BOTTOM_SAFE - y, start_size=96,
+                           min_size=56, line_gap=1.26, max_lines=4)
     R.draw_lines(draw, lines, font, (MARGIN, y), align="center", box_width=d.content_width,
-                 line_gap=1.24, shadow_offset=5)
+                 line_gap=1.26, shadow_offset=5)
     scenes.append(_scene(movie.key + "#hook", sec["hook_sec"], overlay, d, pal,
                          zoom=(1.12, 1.0), in_dur=0.0))
 

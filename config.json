@@ -21,7 +21,7 @@
     "regular_index": 0
   },
   "weekday": {
-    "hook_sec": 2.4,
+    "hook_sec": 3.0,
     "title_sec": 3.0,
     "comment_sec": 4.0,
     "extra_sec": 3.6,
@@ -68,6 +68,6 @@
     "trial_graduation": "SS_PERFORMANCE"
   },
   "experiment": {
-    "format": "v2-short"
+    "format": "v3-title-first"
   }
 }
